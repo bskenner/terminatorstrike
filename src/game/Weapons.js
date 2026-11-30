@@ -46,14 +46,15 @@ function part(group, geo, material, x, y, z, rx = 0, ry = 0, rz = 0) {
 // e retorna também o ponto do cano e o carregador (para animação).
 function buildModel(id) {
   const g = new THREE.Group();
-  const dark = mat(0x30373a, 0.55, 0.3);
-  const gun = mat(0x4d585d, 0.45, 0.35);
-  const accent = mat(0xffb627, 0.4, 0.3, { emissive: 0x332200 });
-  const glow = new THREE.MeshBasicMaterial({ color: 0x6ff3d6 });
+  const metalTexture = TX.metalTexture();
+  const dark = mat(0x4b463b, 0.6, 0.32, { map: metalTexture });
+  const gun = mat(0x70634f, 0.48, 0.38, { map: metalTexture });
+  const accent = mat(0xb08047, 0.5, 0.28, { emissive: 0x120b03 });
+  const glow = new THREE.MeshBasicMaterial({ color: 0xd2ad70 });
   const wood = new THREE.MeshStandardMaterial({ map: TX.planksTexture(), color: 0xb07a4a, roughness: 0.7 });
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const C = (r, l, s = 10) => new THREE.CylinderGeometry(r, r, l, s).rotateX(Math.PI / 2);
-  let muzzle = new THREE.Vector3(), magMesh;
+  let muzzle = new THREE.Vector3(), magMesh, boltMesh;
 
   if (id === 'pistol') {
     part(g, B(0.05, 0.06, 0.24), gun, 0, -0.04, -0.02);
@@ -102,13 +103,31 @@ function buildModel(id) {
     g.add(magMesh);
     muzzle.set(0, -0.04, -0.62);
   }
-  // braço/luva estilizado
+  // Detalhes de mira, trilho e comandos com geometria low-poly original.
+  const sight = mat(0x242722, 0.72, 0.25);
+  part(g, B(0.018, 0.025, 0.045), sight, 0, 0.025, -0.16);
+  part(g, B(0.055, 0.018, 0.045), sight, 0, 0.025, 0.015);
+  part(g, B(0.012, 0.035, 0.025), sight, 0, 0.05, 0.015);
+  part(g, B(0.012, 0.025, 0.07), dark, 0.037, -0.018, -0.02);
+  boltMesh = part(g, B(0.018, 0.018, 0.075), dark, 0.043, -0.012, -0.04);
+
+  // Braço/luva estilizado e mão de apoio móvel.
   const glove = mat(0x2d3a2f, 0.9, 0.05);
   part(g, B(0.08, 0.08, 0.3), glove, 0.04, -0.2, 0.25, 0.4);
   if (id !== 'pistol') part(g, B(0.07, 0.07, 0.26), glove, -0.06, -0.15, -0.1, 0.3, 0.4);
+  const supportHand = new THREE.Group();
+  part(supportHand, B(0.075, 0.08, 0.15), glove, 0, 0, 0);
+  part(supportHand, B(0.09, 0.09, 0.24), glove, 0, -0.025, 0.14, -0.18);
+  supportHand.position.set(-0.12, -0.18, -0.18);
+  supportHand.visible = false;
+  g.add(supportHand);
 
   g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-  return { group: g, muzzle, magMesh, magRest: magMesh.position.clone() };
+  return {
+    group: g, muzzle, magMesh, magRest: magMesh.position.clone(),
+    magRotation: magMesh.rotation.clone(), boltMesh, boltRest: boltMesh.position.clone(),
+    supportHand, handRest: supportHand.position.clone(),
+  };
 }
 
 export class WeaponSystem {
@@ -141,6 +160,9 @@ export class WeaponSystem {
     this.cooldown = 0;
     this.reloading = 0;
     this.reloadTotal = 0;
+    this.reloadElapsed = 0;
+    this.reloadInserted = 0;
+    this.reloadCommitted = false;
     this.switching = 0;
     this.ads = false;
     this.adsT = 0;
@@ -162,8 +184,17 @@ export class WeaponSystem {
   select(i, instant = false) {
     if (i < 0 || i >= WEAPONS.length) return;
     if (i === this.current && !instant) return;
+    const oldModel = this.models[this.current];
+    oldModel.magMesh.visible = true;
+    oldModel.magMesh.position.copy(oldModel.magRest);
+    oldModel.magMesh.rotation.copy(oldModel.magRotation);
+    oldModel.supportHand.visible = false;
+    oldModel.boltMesh.position.copy(oldModel.boltRest);
     this.current = i;
     this.reloading = 0;
+    this.reloadElapsed = 0;
+    this.reloadInserted = 0;
+    this.reloadCommitted = false;
     this.switching = instant ? 0 : 0.35;
     this.cooldown = instant ? 0 : 0.3;
     this.models.forEach((m, k) => (m.group.visible = k === i));
@@ -181,13 +212,31 @@ export class WeaponSystem {
     const d = this.def, s = this.cur;
     if (this.reloading > 0 || this.switching > 0) return;
     if (s.mag >= d.mag || s.reserve <= 0) return;
-    this.reloading = this.reloadTotal = d.reload;
-    this.game.sfx.reload(d.reload);
-    this.game.ui.showMessage('Recarregando', d.reload, '');
+    this.reloadElapsed = 0;
+    this.reloadInserted = 0;
+    this.reloadCommitted = false;
+    const rounds = Math.min(d.mag - s.mag, s.reserve);
+    this.reloadTotal = this.reloading = d.id === 'shotgun' ? d.reload * rounds / d.mag : d.reload;
+    this.game.sfx.reloadStart(d.id);
+    this.game.ui.showMessage('Recarregando', this.reloadTotal, '');
+  }
+
+  cancelReload() {
+    if (this.reloading <= 0) return;
+    this.reloading = 0;
+    this.reloadElapsed = 0;
+    this.reloadCommitted = false;
+    this.models[this.current].supportHand.visible = false;
+    if (this.def.id === 'shotgun') this.game.sfx.reloadStep('shotgun', 'interrupt');
+    this.game.ui.hideMessageIf('Recarregando');
   }
 
   finishReload() {
     const d = this.def, s = this.cur;
+    if (d.id === 'shotgun') {
+      this.game.ui.hideMessageIf('Recarregando');
+      return;
+    }
     const need = d.mag - s.mag;
     const take = Math.min(need, s.reserve);
     s.mag += take;
@@ -213,9 +262,37 @@ export class WeaponSystem {
     const g = this.game, d = this.def, s = this.cur;
     this.cooldown -= dt;
     if (this.switching > 0) this.switching = Math.max(0, this.switching - dt);
+    if (this.reloading > 0 && d.id === 'shotgun' && this.trigger && s.mag > 0) this.cancelReload();
     if (this.reloading > 0) {
-      this.reloading -= dt;
-      if (this.reloading <= 0) { this.reloading = 0; this.finishReload(); }
+      const previous = this.reloadElapsed;
+      this.reloadElapsed = Math.min(this.reloadTotal, this.reloadElapsed + dt);
+      this.reloading = Math.max(0, this.reloadTotal - this.reloadElapsed);
+      if (d.id === 'shotgun') {
+        const shellDuration = d.reload / d.mag;
+        const loadedNow = Math.floor((this.reloadElapsed + 1e-6) / shellDuration);
+        while (this.reloadInserted < loadedNow && s.reserve > 0 && s.mag < d.mag) {
+          this.reloadInserted++;
+          s.mag++;
+          s.reserve--;
+          this.game.sfx.reloadStep('shotgun', 'shell');
+        }
+      } else {
+        const a = previous / this.reloadTotal, b = this.reloadElapsed / this.reloadTotal;
+        if (a < 0.18 && b >= 0.18) this.game.sfx.reloadStep(d.id, 'magOut');
+        if (a < 0.57 && b >= 0.57) {
+          this.game.sfx.reloadStep(d.id, 'magIn');
+          const take = Math.min(d.mag - s.mag, s.reserve);
+          s.mag += take;
+          s.reserve -= take;
+          this.reloadCommitted = true;
+        }
+        if (a < 0.84 && b >= 0.84) this.game.sfx.reloadStep(d.id, 'bolt');
+      }
+      if (this.reloading <= 0) {
+        this.reloading = 0;
+        if (!this.reloadCommitted) this.finishReload();
+        else this.game.ui.hideMessageIf('Recarregando');
+      }
     }
     // mira
     const wantAds = g.input.mouse[2] && this.reloading <= 0 && this.switching <= 0 && !g.player.running;
@@ -320,13 +397,42 @@ export class WeaponSystem {
     pos.z += this.kickZ;
     let rx = this.kickRot, rz = 0, dy = 0;
     if (p.running) { rz = 0.35; rx -= 0.25; dy = -0.05; }
+    m.magMesh.position.copy(m.magRest);
+    m.magMesh.rotation.copy(m.magRotation);
+    m.magMesh.visible = true;
+    m.boltMesh.position.copy(m.boltRest);
+    m.supportHand.visible = this.reloading > 0;
+    m.supportHand.position.copy(m.handRest);
     if (this.reloading > 0) {
-      const t = 1 - this.reloading / this.reloadTotal;
+      const t = this.reloadElapsed / this.reloadTotal;
       const k = Math.sin(Math.min(1, t) * Math.PI);
-      rx -= 0.5 * k; rz += 0.4 * k; dy -= 0.08 * k;
-      m.magMesh.position.copy(m.magRest);
-      m.magMesh.position.y -= 0.25 * Math.sin(Math.min(1, t * 1.25) * Math.PI);
-    } else m.magMesh.position.copy(m.magRest);
+      rx -= 0.64 * k;
+      rz += 0.48 * k;
+      dy -= 0.16 * k;
+      if (this.def.id === 'shotgun') {
+        const shellDuration = this.def.reload / this.def.mag;
+        const shellProgress = (this.reloadElapsed % shellDuration) / shellDuration;
+        m.supportHand.position.set(-0.13 + 0.05 * shellProgress,
+          -0.19 + 0.06 * Math.sin(shellProgress * Math.PI),
+          -0.17 - 0.15 * Math.sin(shellProgress * Math.PI));
+        m.magMesh.position.z += 0.08 * Math.sin(shellProgress * Math.PI);
+      } else {
+        const out = Math.max(0, Math.min(1, (t - 0.18) / 0.16));
+        const insert = Math.max(0, Math.min(1, (t - 0.57) / 0.11));
+        m.magMesh.position.y -= out * (1 - insert) * 0.34;
+        m.magMesh.position.x += out * (1 - insert) * 0.12;
+        m.magMesh.rotation.x += out * (1 - insert) * 0.42;
+        m.magMesh.visible = !(t >= 0.35 && t < 0.57);
+        m.magMesh.position.lerp(m.magRest, insert);
+        const reach = Math.max(0, Math.min(1, t / 0.62));
+        const retreat = Math.max(0, Math.min(1, (t - 0.68) / 0.2));
+        m.supportHand.position.set(-0.12 + 0.08 * reach - 0.08 * retreat,
+          -0.18 + 0.13 * reach - 0.13 * retreat,
+          -0.18 - 0.18 * reach + 0.18 * retreat);
+        const boltStroke = Math.max(0, Math.min(1, (t - 0.84) / 0.13));
+        m.boltMesh.position.z += 0.07 * Math.sin(boltStroke * Math.PI);
+      }
+    }
     if (this.switching > 0) { const k = this.switching / 0.35; dy -= 0.3 * k; rx -= 0.6 * k; }
     pos.y += dy;
     this.holder.rotation.set(rx, 0, rz * (1 - a));

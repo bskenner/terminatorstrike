@@ -17,11 +17,16 @@ function canvas(w, h) {
 }
 
 function finish(c, repeatX = 1, repeatY = 1) {
-  const t = new THREE.CanvasTexture(c);
+  const pixel = canvas(Math.max(32, Math.round(c.width / 4)), Math.max(32, Math.round(c.height / 4)));
+  pixel.getContext('2d').drawImage(c, 0, 0, pixel.width, pixel.height);
+  const t = new THREE.CanvasTexture(pixel);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeatX, repeatY);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.anisotropy = 1;
   return t;
 }
 
@@ -35,7 +40,7 @@ function speckle(ctx, w, h, r, count, colors, size = [1, 3]) {
 
 export function groundTexture() {
   const c = canvas(256, 256), x = c.getContext('2d'), r = rng(7);
-  x.fillStyle = '#5d5140';
+  x.fillStyle = '#75634b';
   x.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 60; i++) {
     const g = x.createRadialGradient(0, 0, 0, 0, 0, 30);
@@ -44,7 +49,7 @@ export function groundTexture() {
     g.addColorStop(1, 'rgba(0,0,0,0)');
     x.save(); x.translate(px, py); x.fillStyle = g; x.fillRect(-30, -30, 60, 60); x.restore();
   }
-  speckle(x, 256, 256, r, 2600, ['#4a3f31', '#6e604b', '#7b6c55', '#3c3328', '#827257'], [1, 3]);
+  speckle(x, 256, 256, r, 2600, ['#594a36', '#806c4f', '#907a5b', '#493b2c', '#9a835f'], [1, 3]);
   // marcas de esteiras
   x.strokeStyle = 'rgba(30,25,20,0.25)';
   x.lineWidth = 2;
@@ -58,11 +63,11 @@ export function groundTexture() {
 export function dirtTexture() {
   const c = canvas(256, 256), x = c.getContext('2d'), r = rng(11);
   const g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, '#6f604a');
-  g.addColorStop(1, '#4b3f30');
+  g.addColorStop(0, '#927750');
+  g.addColorStop(1, '#5c4933');
   x.fillStyle = g;
   x.fillRect(0, 0, 256, 256);
-  speckle(x, 256, 256, r, 3000, ['#3f3528', '#7d6c52', '#594b39', '#8a7a5f', '#2e271e'], [1, 4]);
+  speckle(x, 256, 256, r, 3000, ['#51402d', '#987d56', '#705a3d', '#a58a61', '#3d3023'], [1, 4]);
   // pedras
   for (let i = 0; i < 40; i++) {
     x.fillStyle = r() > 0.5 ? '#7d7466' : '#5c554b';
@@ -104,9 +109,9 @@ export function planksTexture() {
 
 export function sandbagTexture() {
   const c = canvas(256, 128), x = c.getContext('2d'), r = rng(31);
-  x.fillStyle = '#8c7d5c';
+  x.fillStyle = '#a28b62';
   x.fillRect(0, 0, 256, 128);
-  speckle(x, 256, 128, r, 2500, ['#7a6c4f', '#9a8a68', '#6d6046', '#a39472'], [1, 2]);
+  speckle(x, 256, 128, r, 2500, ['#8d7652', '#b09a6d', '#796446', '#bda779'], [1, 2]);
   // trama do tecido
   x.strokeStyle = 'rgba(60,50,35,0.25)';
   for (let i = 0; i < 256; i += 4) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.stroke(); }
@@ -158,10 +163,10 @@ export function concreteTexture() {
 
 export function metalTexture() {
   const c = canvas(128, 128), x = c.getContext('2d'), r = rng(61);
-  x.fillStyle = '#4d5356';
+  x.fillStyle = '#554c3f';
   x.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 128; i++) { x.fillStyle = `rgba(255,255,255,${r() * 0.05})`; x.fillRect(0, i, 128, 1); }
-  speckle(x, 128, 128, r, 300, ['#6b4a2f', '#7a5534', '#3a3f42'], [1, 4]);
+  speckle(x, 128, 128, r, 300, ['#806044', '#92704c', '#393a36'], [1, 4]);
   return finish(c);
 }
 
@@ -187,11 +192,11 @@ export function craterTexture() {
 export function skyTexture() {
   const c = canvas(16, 512), x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, '#1d3340');
-  g.addColorStop(0.45, '#4f6f78');
-  g.addColorStop(0.62, '#b9a184');
-  g.addColorStop(0.7, '#d9a36a');
-  g.addColorStop(1, '#3a3530');
+  g.addColorStop(0, '#26394a');
+  g.addColorStop(0.42, '#667b82');
+  g.addColorStop(0.62, '#c5a47d');
+  g.addColorStop(0.72, '#e1b478');
+  g.addColorStop(1, '#66513c');
   x.fillStyle = g;
   x.fillRect(0, 0, 16, 512);
   const t = new THREE.CanvasTexture(c);

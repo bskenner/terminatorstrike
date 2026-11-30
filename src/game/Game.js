@@ -24,7 +24,7 @@ export class Game {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     r.setSize(window.innerWidth, window.innerHeight);
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.type = THREE.VSMShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -34,31 +34,33 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = TX.skyTexture();
-    this.scene.fog = new THREE.Fog(0x9c8f7c, 35, 170);
+    this.scene.fog = new THREE.Fog(0xb2a087, 42, 185);
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 500);
     this.scene.add(this.camera);
 
     // luzes
-    const hemi = new THREE.HemisphereLight(0xc6dcff, 0x5a4a35, 1.25);
+    const hemi = new THREE.HemisphereLight(0xf4dfbc, 0x57422d, 1.2);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffe2b8, 2.4);
+    const sun = new THREE.DirectionalLight(0xffd7a8, 2.2);
     sun.position.set(35, 55, 20);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.radius = 3;
+    sun.shadow.blurSamples = 4;
+    sun.shadow.mapSize.set(1024, 1024);
     const sc = sun.shadow.camera;
     sc.left = -58; sc.right = 58; sc.top = 58; sc.bottom = -58; sc.near = 1; sc.far = 160;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
     this.scene.add(sun);
     this.scene.add(sun.target);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.18));
+    this.scene.add(new THREE.AmbientLight(0xffe7c7, 0.22));
 
     // cena separada para a arma em primeira pessoa (não atravessa paredes)
     this.viewScene = new THREE.Scene();
     this.viewCamera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 10);
     this.viewScene.add(this.viewCamera);
-    this.viewScene.add(new THREE.HemisphereLight(0xc6dcff, 0x5a4a35, 1.6));
-    const vsun = new THREE.DirectionalLight(0xffe2b8, 1.8);
+    this.viewScene.add(new THREE.HemisphereLight(0xf4dfbc, 0x57422d, 1.6));
+    const vsun = new THREE.DirectionalLight(0xffd7a8, 1.8);
     vsun.position.set(1, 2, 1);
     this.viewScene.add(vsun);
 

@@ -133,6 +133,41 @@ export class Sfx {
     this.tone({ freq: 1300, freqEnd: 700, dur: 0.05, type: 'square', gain: 0.18, delay: late + 0.12 });
   }
 
+  reloadStart(id) {
+    if (!this.ctx) return;
+    if (id === 'shotgun') {
+      this.noiseHit({ dur: 0.09, type: 'bandpass', freq: 1200, freqEnd: 700, gain: 0.2 });
+      this.tone({ freq: 380, freqEnd: 240, dur: 0.08, type: 'triangle', gain: 0.16 });
+      return;
+    }
+    this.tone({ freq: 520, freqEnd: 300, dur: 0.07, type: 'triangle', gain: 0.18 });
+    this.noiseHit({ dur: 0.08, type: 'bandpass', freq: 1900, freqEnd: 900, gain: 0.22 });
+  }
+
+  reloadStep(id, step) {
+    if (!this.ctx) return;
+    if (id === 'shotgun') {
+      if (step === 'shell') {
+        this.noiseHit({ dur: 0.055, type: 'bandpass', freq: 2600, freqEnd: 1200, gain: 0.22 });
+        this.tone({ freq: 980, freqEnd: 620, dur: 0.045, type: 'square', gain: 0.1 });
+      } else {
+        this.noiseHit({ dur: 0.09, type: 'bandpass', freq: 1500, freqEnd: 500, gain: 0.26 });
+        this.tone({ freq: 240, freqEnd: 110, dur: 0.11, type: 'triangle', gain: 0.18 });
+      }
+      return;
+    }
+    if (step === 'magOut') {
+      this.noiseHit({ dur: 0.075, type: 'bandpass', freq: 1700, freqEnd: 700, gain: 0.26 });
+      this.tone({ freq: 320, freqEnd: 180, dur: 0.07, type: 'triangle', gain: 0.16 });
+    } else if (step === 'magIn') {
+      this.noiseHit({ dur: 0.06, type: 'bandpass', freq: 2800, freqEnd: 1100, gain: 0.28 });
+      this.tone({ freq: 760, freqEnd: 420, dur: 0.065, type: 'square', gain: 0.12 });
+    } else if (step === 'bolt') {
+      this.noiseHit({ dur: 0.12, type: 'bandpass', freq: 2200, freqEnd: 600, gain: 0.24 });
+      this.tone({ freq: 430, freqEnd: 170, dur: 0.1, type: 'sawtooth', gain: 0.1 });
+    }
+  }
+
   switchWeapon() { if (this.ctx) this.noiseHit({ dur: 0.1, type: 'bandpass', freq: 2500, q: 2, gain: 0.25 }); }
 
   hit(head) {

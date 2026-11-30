@@ -9,17 +9,31 @@ export class Input {
     this.everLocked = false;
     this.sway = { x: 0, y: 0 };
     this._swayOut = { x: 0, y: 0 };
+    this.wheelDelta = 0;
+    this.wheelCooldown = 0;
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouse = [false, false, false]; game.weapons?.setTrigger(false); });
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouse = [false, false, false];
+      this.wheelDelta = 0;
+      game.weapons?.setTrigger(false);
+    });
     document.addEventListener('mousedown', (e) => this.onMouse(e, true));
     document.addEventListener('mouseup', (e) => this.onMouse(e, false));
     document.addEventListener('mousemove', (e) => this.onMove(e));
     document.addEventListener('contextmenu', (e) => { if (game.state === 'playing') e.preventDefault(); });
     document.addEventListener('wheel', (e) => {
       if (game.state !== 'playing') return;
-      game.weapons.cycle(e.deltaY > 0 ? 1 : -1);
+      const scale = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1;
+      this.wheelDelta = Math.max(-200, Math.min(200, this.wheelDelta + e.deltaY * scale));
+      const now = performance.now();
+      if (Math.abs(this.wheelDelta) < 100 || now < this.wheelCooldown) return;
+      const dir = Math.sign(this.wheelDelta);
+      game.weapons.cycle(dir);
+      this.wheelDelta -= dir * 100;
+      this.wheelCooldown = now + 250;
     }, { passive: true });
     document.addEventListener('pointerlockchange', () => this.onLockChange());
     document.addEventListener('pointerlockerror', () => game.onLockError());
