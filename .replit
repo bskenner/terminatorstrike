@@ -1,5 +1,31 @@
+modules = ["nodejs-20", "web"]
+run = "npm install && npm run dev"
+entrypoint = "index.html"
+
 [nix]
 channel = "stable-25_05"
 
 [agent]
 expertMode = true
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[workflows]
+runButton = "Jogo"
+
+[[workflows.workflow]]
+name = "Jogo"
+author = "agent"
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm install && npm run dev"
+waitForPort = 5000
+
+[deployment]
+deploymentTarget = "static"
+build = ["sh", "-c", "npm install && npm run build"]
+publicDir = "dist"

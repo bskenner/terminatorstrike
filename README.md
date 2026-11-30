@@ -1,0 +1,126 @@
+# Terminator Strike — Operação Linha de Trincheira
+
+Jogo de tiro em primeira pessoa (FPS) 3D para navegador, para um jogador, inspirado na
+jogabilidade clássica dos FPS táticos dos anos 2000 (como Counter-Strike 1.6), mas com
+**cenário, nomes, modelos, sons e identidade visual 100% originais**. Nenhum mapa,
+personagem, marca, arquivo ou recurso do Counter-Strike foi usado.
+
+Você defende uma linha de trincheiras contra **10 ondas** de **robôs de combate terrestres**
+e **drones armados**. A cada onda os inimigos ficam mais numerosos, resistentes e precisos.
+
+- Feito com **Three.js** + **Vite** (JavaScript puro).
+- Todos os modelos 3D são formas simples montadas por código.
+- Todas as texturas são desenhadas por código (canvas) e todos os sons são sintetizados
+  em tempo real com WebAudio. **Não há arquivos de imagem ou áudio externos.**
+- Não usa servidor pago, banco de dados, API externa nem chave secreta. Depois de
+  carregado, o jogo roda inteiro no navegador.
+
+## Como jogar
+
+| Ação | Controle |
+| --- | --- |
+| Mover | `W` `A` `S` `D` (ou setas) |
+| Correr | `Shift` (andando para frente) |
+| Pular | `Espaço` |
+| Mirar / olhar | Mouse |
+| Atirar | Botão esquerdo |
+| Mira precisa (zoom) | Botão direito (segurar) |
+| Recarregar | `R` |
+| Trocar de arma | `1` `2` `3` `4` ou roda do mouse |
+| Pausar | `Esc` (ou `P`) |
+
+Clique em **JOGAR** na tela inicial. O mouse só é capturado depois desse clique.
+Para soltar o mouse, aperte `Esc` (o jogo pausa).
+
+**Recomendado para computador com teclado e mouse.** No celular o jogo abre, mas
+ainda não tem controles de toque (a tela inicial avisa isso).
+
+### Armas
+
+| # | Arma | Tipo | Dano | Cadência | Carregador | Recarga |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Pistola P9 Falcão | semiautomática, precisa | 28 | 330/min | 12 | 1,35 s |
+| 2 | Shotgun Trovão-12 | 9 projéteis por tiro, curta distância | 9 × 13 | 68/min | 6 | 2,8 s |
+| 3 | Metralhadora Vespa | automática, muito rápida | 14 | 820/min | 45 | 2,1 s |
+| 4 | Rifle Lobo-47 (estilo AK) | automático, dano e recuo moderados | 34 | 600/min | 30 | 2,5 s |
+
+Cada arma também tem dispersão, recuo e perda de dano por distância diferentes.
+Atirar parado, atrás de cobertura e com a mira precisa (botão direito) deixa
+os tiros mais certeiros. Tiros na cabeça dos robôs causam dano dobrado.
+
+### Inimigos
+
+- **Robôs de combate**: avançam pelas trincheiras procurando você, atiram rajadas de
+  energia quando têm linha de visão e atacam corpo a corpo de perto.
+- **Drones**: voam em altura limitada, circulam ao seu redor e disparam de cima.
+- Todos mostram barra de vida e piscam ao serem atingidos. Quando destruídos, soltam
+  faíscas e são **desativados** (sem violência gráfica).
+- Inimigos às vezes deixam **caixas verdes (vida +30)** e **caixas amarelas (munição)**.
+- Ao concluir uma onda: bônus de pontos, munição reserva reabastecida e +25 de vida.
+
+### Pontuação
+
+Robô: 100 · Drone: 150 · Tiro na cabeça: +50 · Onda concluída: 250 × número da onda.
+O recorde fica salvo no navegador (localStorage).
+
+## Executar no Replit (plano gratuito)
+
+1. No Replit, importe este repositório do GitHub (ou abra o Repl já sincronizado).
+2. Clique em **Run**. O botão executa `npm install && npm run dev`.
+3. O jogo abre na aba **Webview** (porta 5000). Para jogar com o mouse capturado,
+   abra a prévia em uma **nova aba** (ícone de “abrir em nova aba”), porque a captura
+   do mouse pode não funcionar dentro do painel embutido.
+
+O arquivo `.replit` já está configurado (Node.js 20, porta 5000 → 80 e publicação
+estática com `npm run build`, pasta `dist`). O `vite.config.js` escuta em `0.0.0.0`
+e aceita os domínios de prévia do Replit.
+
+## Clonar e executar no seu computador
+
+Pré-requisito: [Node.js](https://nodejs.org) 18 ou mais novo.
+
+```bash
+git clone https://github.com/bskenner/terminatorstrike.git
+cd terminatorstrike
+npm install
+npm run dev
+```
+
+Abra `http://localhost:5000` no navegador.
+
+Outros comandos:
+
+- `npm run build` gera a versão final na pasta `dist/` (arquivos estáticos que podem
+  ser hospedados em qualquer servidor de páginas estáticas).
+- `npm run preview` serve a pasta `dist/` em `http://localhost:5000`.
+
+## Estrutura do projeto
+
+```
+index.html            telas (inicial, pausa, derrota, vitória) e HUD
+src/main.js           ponto de entrada
+src/style.css         visual da interface (estética militar futurista)
+src/game/Game.js      laço principal, estados, pontuação, renderização
+src/game/World.js     mapa de trincheiras, colisões, raycast e navegação dos robôs
+src/game/Player.js    movimento em primeira pessoa, pulo, colisão, câmera
+src/game/Weapons.js   as 4 armas, disparo, recarga, mira, recuo e modelos
+src/game/Enemies.js   robôs, drones, projéteis inimigos e itens
+src/game/Waves.js     ondas progressivas e condição de vitória
+src/game/Effects.js   faíscas, poeira, fumaça, rastros e clarões
+src/game/Audio.js     sons sintetizados com WebAudio
+src/game/UI.js        HUD, radar, mensagens e estatísticas
+src/game/Input.js     teclado, mouse e captura do ponteiro
+src/game/textures.js  texturas geradas por código
+```
+
+## Limitações conhecidas
+
+- Pensado para computador; não há controles de toque para celular.
+- A captura do mouse pode falhar dentro do painel de prévia do Replit; abra o jogo em
+  uma aba própria. Se o navegador recusar a captura ao voltar da pausa, aparece o aviso
+  “Clique na tela para capturar o mouse” e a ação fica congelada até você clicar.
+- Não há agachar, granadas, multijogador nem salvamento da partida no meio de uma onda.
+- Os gráficos são propositalmente simples (formas geométricas) para rodar leve no
+  navegador. Em computadores sem placa de vídeo o desempenho pode cair.
+- Publicar o jogo como site no Replit (Deploy) pode exigir um plano pago, dependendo das
+  regras atuais do Replit. Rodar pelo botão **Run** funciona no plano gratuito.
