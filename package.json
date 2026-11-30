@@ -1,0 +1,22 @@
+{
+  "name": "terminatorstrike",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Terminator Strike — FPS 3D de trincheira para navegador (Three.js + Vite)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "vite build && vite preview"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

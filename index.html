@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1414" />
+    <title>Terminator Strike — Linha de Trincheira</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230d1414'/%3E%3Cpath d='M32 8 L56 20 V44 L32 56 L8 44 V20Z' fill='none' stroke='%23ffb627' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23ff4b3a'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="vignette"></div>
+      <div id="crosshair">
+        <span class="ch t"></span><span class="ch b"></span><span class="ch l"></span><span class="ch r"></span>
+        <span class="dot"></span>
+      </div>
+      <div id="hitmarker"></div>
+
+      <div id="top-bar">
+        <div class="panel small" id="wave-panel">
+          <div class="label">ONDA</div>
+          <div class="value"><span id="wave-num">1</span><span class="dim" id="wave-total">/10</span></div>
+        </div>
+        <div class="panel small" id="enemies-panel">
+          <div class="label">INIMIGOS</div>
+          <div class="value" id="enemies-left">0</div>
+        </div>
+        <div class="panel small" id="score-panel">
+          <div class="label">PONTOS</div>
+          <div class="value" id="score">0</div>
+        </div>
+      </div>
+
+      <canvas id="radar" width="160" height="160"></canvas>
+
+      <div id="health-panel" class="panel">
+        <div class="label">VIDA</div>
+        <div class="row">
+          <div id="health-num">100</div>
+          <div class="bar"><div id="health-bar"></div></div>
+        </div>
+      </div>
+
+      <div id="weapon-panel" class="panel">
+        <div id="weapon-name">—</div>
+        <div id="ammo"><span id="ammo-mag">0</span><span class="sep">/</span><span id="ammo-res">0</span></div>
+        <div id="reload-wrap"><div id="reload-bar"></div></div>
+        <div id="slots"></div>
+      </div>
+
+      <div id="message"></div>
+      <div id="submessage"></div>
+      <div id="lock-hint" class="hidden">Clique na tela para capturar o mouse</div>
+    </div>
+
+    <!-- Tela inicial -->
+    <div id="menu" class="screen">
+      <div class="card">
+        <div class="brand">
+          <div class="emblem"></div>
+          <div>
+            <h1>TERMINATOR <span>STRIKE</span></h1>
+            <div class="tagline">OPERAÇÃO LINHA DE TRINCHEIRA</div>
+          </div>
+        </div>
+        <p class="briefing">
+          As máquinas romperam a frente norte. Segure a trincheira contra
+          <b>10 ondas</b> de robôs de combate e drones armados. Use a cobertura,
+          administre a munição e não deixe a linha cair.
+        </p>
+        <div class="grid2">
+          <div>
+            <h3>CONTROLES</h3>
+            <ul class="controls">
+              <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> mover</li>
+              <li><kbd>Shift</kbd> correr</li>
+              <li><kbd>Espaço</kbd> pular</li>
+              <li><kbd>Mouse</kbd> mirar</li>
+              <li><kbd>Botão esq.</kbd> atirar</li>
+              <li><kbd>Botão dir.</kbd> mira precisa (zoom)</li>
+              <li><kbd>R</kbd> recarregar</li>
+              <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> / <kbd>roda</kbd> trocar arma</li>
+              <li><kbd>Esc</kbd> pausar</li>
+            </ul>
+          </div>
+          <div>
+            <h3>ARSENAL</h3>
+            <ul class="arsenal">
+              <li><b>1</b> Pistola P9 Falcão</li>
+              <li><b>2</b> Shotgun Trovão-12</li>
+              <li><b>3</b> Metralhadora Vespa</li>
+              <li><b>4</b> Rifle Lobo-47 (estilo AK)</li>
+            </ul>
+            <h3>AJUSTES</h3>
+            <label class="slider">Sensibilidade do mouse <span id="sens-val">1.0</span>
+              <input id="sens" type="range" min="0.2" max="3" step="0.1" value="1" />
+            </label>
+            <label class="slider">Volume <span id="vol-val">70%</span>
+              <input id="vol" type="range" min="0" max="1" step="0.05" value="0.7" />
+            </label>
+          </div>
+        </div>
+        <button id="btn-play" class="btn primary">JOGAR</button>
+        <div id="best" class="dim"></div>
+        <div id="device-note" class="note">
+          Feito para <b>computador com teclado e mouse</b>. No celular o jogo abre,
+          mas ainda não tem controles de toque.
+        </div>
+      </div>
+    </div>
+
+    <!-- Pausa -->
+    <div id="pause" class="screen hidden">
+      <div class="card narrow">
+        <h2>PAUSADO</h2>
+        <p class="dim" id="pause-msg">O jogo está parado. Clique em Continuar para voltar à trincheira.</p>
+        <button id="btn-resume" class="btn primary">CONTINUAR</button>
+        <button id="btn-restart-pause" class="btn">RECOMEÇAR</button>
+        <button id="btn-menu" class="btn">TELA INICIAL</button>
+      </div>
+    </div>
+
+    <!-- Derrota -->
+    <div id="gameover" class="screen hidden">
+      <div class="card narrow">
+        <h2 class="danger">VOCÊ FOI DERROTADO</h2>
+        <div class="stats" id="go-stats"></div>
+        <button id="btn-restart" class="btn primary">RECOMEÇAR</button>
+        <button id="btn-menu2" class="btn">TELA INICIAL</button>
+      </div>
+    </div>
+
+    <!-- Vitória -->
+    <div id="victory" class="screen hidden">
+      <div class="card narrow">
+        <h2 class="ok">VITÓRIA! A LINHA RESISTIU</h2>
+        <div class="stats" id="vic-stats"></div>
+        <button id="btn-again" class="btn primary">JOGAR NOVAMENTE</button>
+        <button id="btn-menu3" class="btn">TELA INICIAL</button>
+      </div>
+    </div>
+
+    <div id="error-box" class="hidden"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
