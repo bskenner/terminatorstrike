@@ -8,7 +8,7 @@ import { EnemyManager } from './Enemies.js';
 import { Effects } from './Effects.js';
 import { Sfx } from './Audio.js';
 import { UI } from './UI.js';
-import { Input } from './Input.js';
+import { Input, wheelThresholdForSensitivity } from './Input.js';
 import { WaveManager } from './Waves.js';
 import * as TX from './textures.js';
 
@@ -90,10 +90,15 @@ export class Game {
   }
 
   loadSettings() {
-    const d = { sensitivity: 1, volume: 0.7 };
+    const d = { sensitivity: 1, volume: 0.7, wheelSensitivity: 1 };
     try {
       const s = JSON.parse(localStorage.getItem('ts.settings') || '{}');
-      return { ...d, ...s };
+      const value = Number(s.wheelSensitivity);
+      return {
+        ...d,
+        ...s,
+        wheelSensitivity: Number.isFinite(value) ? Math.round(Math.max(1, Math.min(5, value))) : d.wheelSensitivity,
+      };
     } catch { return d; }
   }
 
@@ -103,26 +108,49 @@ export class Game {
 
   bindUI() {
     const $ = (id) => document.getElementById(id);
-    const sens = $('sens'), vol = $('vol');
-    sens.value = this.settings.sensitivity;
-    vol.value = this.settings.volume;
-    const upd = () => {
-      this.settings.sensitivity = parseFloat(sens.value);
-      this.settings.volume = parseFloat(vol.value);
-      $('sens-val').textContent = this.settings.sensitivity.toFixed(1);
+    const sens = $('sens'), pauseSens = $('pause-sens'), wheelSens = $('wheel-sens'), vol = $('vol');
+    const mouseOutputs = [$('sens-val'), $('pause-sens-val')];
+    const wheelLabels = ['Muito baixa', 'Baixa', 'Média', 'Alta', 'Muito alta'];
+    const setMouseSensitivity = (value) => {
+      this.settings.sensitivity = Number(value);
+      sens.value = pauseSens.value = String(this.settings.sensitivity);
+      mouseOutputs.forEach((output) => { output.textContent = this.settings.sensitivity.toFixed(1); });
+      this.saveSettings();
+    };
+    const setWheelSensitivity = (value) => {
+      this.settings.wheelSensitivity = Math.round(Math.max(1, Math.min(5, Number(value))));
+      wheelSens.value = String(this.settings.wheelSensitivity);
+      const threshold = wheelThresholdForSensitivity(this.settings.wheelSensitivity);
+      $('wheel-sens-val').textContent = `${wheelLabels[this.settings.wheelSensitivity - 1]} · ${threshold} px`;
+      this.saveSettings();
+    };
+    const setVolume = (value) => {
+      this.settings.volume = Number(value);
+      vol.value = String(this.settings.volume);
       $('vol-val').textContent = `${Math.round(this.settings.volume * 100)}%`;
       this.sfx.setVolume(this.settings.volume);
       this.saveSettings();
     };
-    sens.addEventListener('input', upd);
-    vol.addEventListener('input', upd);
-    upd();
+    sens.addEventListener('input', () => setMouseSensitivity(sens.value));
+    pauseSens.addEventListener('input', () => setMouseSensitivity(pauseSens.value));
+    wheelSens.addEventListener('input', () => setWheelSensitivity(wheelSens.value));
+    vol.addEventListener('input', () => setVolume(vol.value));
+    setMouseSensitivity(this.settings.sensitivity);
+    setWheelSensitivity(this.settings.wheelSensitivity);
+    setVolume(this.settings.volume);
     $('btn-play').addEventListener('click', () => this.newGame());
     $('btn-restart').addEventListener('click', () => this.newGame());
     $('btn-again').addEventListener('click', () => this.newGame());
     $('btn-restart-pause').addEventListener('click', () => this.newGame());
     $('btn-resume').addEventListener('click', () => this.resume());
+    $('btn-pause-settings').addEventListener('click', () => this.showPauseSettings(true));
+    $('btn-pause-settings-back').addEventListener('click', () => this.showPauseSettings(false));
     for (const id of ['btn-menu', 'btn-menu2', 'btn-menu3']) $(id).addEventListener('click', () => this.toMenu());
+  }
+
+  showPauseSettings(show) {
+    document.getElementById('pause-main').classList.toggle('hidden', show);
+    document.getElementById('pause-settings').classList.toggle('hidden', !show);
   }
 
   onResize() {
@@ -159,6 +187,7 @@ export class Game {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.weapons.setTrigger(false);
+    this.showPauseSettings(false);
     this.ui.el.pauseMsg.textContent = 'O jogo está parado. Clique em Continuar para voltar à trincheira.';
     this.ui.show('pause');
     this.input.exitLock();

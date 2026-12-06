@@ -139,6 +139,9 @@ kbd {
 .slider { display: block; font-size: 13px; color: #c9dbd6; margin: 6px 0; }
 .slider span { color: var(--amber); font-family: var(--mono); float: right; }
 .slider input { width: 100%; accent-color: var(--amber); }
+#pause-settings .slider { margin: 18px 0 24px; text-align: left; }
+#pause-settings .slider span { margin-left: 8px; }
+.btn:focus-visible, .slider input:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 .btn {
   display: block; width: 100%; margin-top: 10px; padding: 12px; font-size: 16px; font-weight: 800; letter-spacing: 4px;
   font-family: var(--font); color: var(--text); background: rgba(111, 243, 214, .08); border: 1px solid var(--line);

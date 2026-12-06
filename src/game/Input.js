@@ -1,4 +1,11 @@
 // Teclado, mouse e captura do ponteiro (pointer lock).
+export function wheelThresholdForSensitivity(value = 1) {
+  const level = Math.round(Math.max(1, Math.min(5, Number(value) || 1)));
+  return 300 - (level - 1) * 50;
+}
+
+const WHEEL_GESTURE_IDLE_MS = 300;
+
 export class Input {
   constructor(game, canvas) {
     this.game = game;
@@ -11,13 +18,16 @@ export class Input {
     this._swayOut = { x: 0, y: 0 };
     this.wheelDelta = 0;
     this.wheelCooldown = 0;
+    this.wheelGestureFired = false;
+    this.wheelGestureTimer = null;
+    this.wheelLastEventAt = 0;
 
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.mouse = [false, false, false];
-      this.wheelDelta = 0;
+      this.resetWheelGesture();
       game.weapons?.setTrigger(false);
     });
     document.addEventListener('mousedown', (e) => this.onMouse(e, true));
@@ -25,15 +35,33 @@ export class Input {
     document.addEventListener('mousemove', (e) => this.onMove(e));
     document.addEventListener('contextmenu', (e) => { if (game.state === 'playing') e.preventDefault(); });
     document.addEventListener('wheel', (e) => {
-      if (game.state !== 'playing') return;
-      const scale = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1;
-      this.wheelDelta = Math.max(-200, Math.min(200, this.wheelDelta + e.deltaY * scale));
+      if (game.state !== 'playing') { this.resetWheelGesture(); return; }
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      const delta = e.deltaY * scale;
+      if (!Number.isFinite(delta) || delta === 0) return;
       const now = performance.now();
-      if (Math.abs(this.wheelDelta) < 100 || now < this.wheelCooldown) return;
+      if (this.wheelLastEventAt && now - this.wheelLastEventAt > WHEEL_GESTURE_IDLE_MS) {
+        this.wheelDelta = 0;
+        this.wheelGestureFired = false;
+      }
+      this.wheelLastEventAt = now;
+      clearTimeout(this.wheelGestureTimer);
+      this.wheelGestureTimer = setTimeout(() => this.resetWheelGesture(), WHEEL_GESTURE_IDLE_MS);
+
+      if (now < this.wheelCooldown) {
+        this.wheelDelta = 0;
+        this.wheelGestureFired = true;
+        return;
+      }
+      if (this.wheelGestureFired) return;
+      this.wheelDelta = Math.max(-1200, Math.min(1200, this.wheelDelta + delta));
+      const threshold = wheelThresholdForSensitivity(game.settings.wheelSensitivity);
+      if (Math.abs(this.wheelDelta) < threshold) return;
       const dir = Math.sign(this.wheelDelta);
       game.weapons.cycle(dir);
-      this.wheelDelta -= dir * 100;
-      this.wheelCooldown = now + 250;
+      this.wheelDelta = 0;
+      this.wheelGestureFired = true;
+      this.wheelCooldown = now + 400;
     }, { passive: true });
     document.addEventListener('pointerlockchange', () => this.onLockChange());
     document.addEventListener('pointerlockerror', () => game.onLockError());
@@ -43,6 +71,14 @@ export class Input {
   }
 
   key(code) { return this.keys.has(code); }
+
+  resetWheelGesture() {
+    clearTimeout(this.wheelGestureTimer);
+    this.wheelGestureTimer = null;
+    this.wheelDelta = 0;
+    this.wheelGestureFired = false;
+    this.wheelLastEventAt = 0;
+  }
 
   onKey(e, down) {
     const g = this.game;
@@ -102,6 +138,7 @@ export class Input {
     if (was && !this.locked) {
       this.keys.clear();
       this.mouse = [false, false, false];
+      this.resetWheelGesture();
       this.game.weapons.setTrigger(false);
       if (this.game.state === 'playing') this.game.pause();
     }
