@@ -27,6 +27,54 @@ export class Sfx {
     this.master.gain.value = this.volume;
     this.master.connect(this.comp);
     this.comp.connect(c.destination);
+
+    // Bus de armas com compressão leve, saturação e reverberação procedural.
+    this.weaponBus = c.createGain();
+    this.weaponBus.gain.value = 0.82;
+    this.weaponDrive = c.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i * 2) / (curve.length - 1) - 1;
+      curve[i] = Math.tanh(x * 1.35) / Math.tanh(1.35);
+    }
+    this.weaponDrive.curve = curve;
+    this.weaponDrive.oversample = '2x';
+    this.weaponComp = c.createDynamicsCompressor();
+    this.weaponComp.threshold.value = -10;
+    this.weaponComp.ratio.value = 3.5;
+    this.weaponBus.connect(this.weaponDrive);
+    this.weaponDrive.connect(this.weaponComp);
+    this.weaponComp.connect(this.master);
+
+    const echo = c.createDelay(0.45);
+    echo.delayTime.value = 0.105;
+    const feedback = c.createGain();
+    feedback.gain.value = 0.16;
+    const echoWet = c.createGain();
+    echoWet.gain.value = 0.1;
+    this.weaponBus.connect(echo);
+    echo.connect(feedback);
+    feedback.connect(echo);
+    echo.connect(echoWet);
+    echoWet.connect(this.master);
+
+    const reverb = c.createConvolver();
+    const impulseLength = Math.floor(c.sampleRate * 0.42);
+    const impulse = c.createBuffer(2, impulseLength, c.sampleRate);
+    for (let channel = 0; channel < 2; channel++) {
+      const samples = impulse.getChannelData(channel);
+      for (let i = 0; i < impulseLength; i++) {
+        const fade = 1 - i / impulseLength;
+        samples[i] = (Math.random() * 2 - 1) * fade * fade * 0.34;
+      }
+    }
+    reverb.buffer = impulse;
+    const reverbWet = c.createGain();
+    reverbWet.gain.value = 0.12;
+    this.weaponBus.connect(reverb);
+    reverb.connect(reverbWet);
+    reverbWet.connect(this.master);
+
     const len = c.sampleRate;
     this.noise = c.createBuffer(1, len, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -41,9 +89,10 @@ export class Sfx {
   get ok() { return !!this.ctx && this.ctx.state === 'running'; }
 
   // nó de saída com pan/atenuação conforme posição no mundo
-  out(pos, gain = 1) {
+  out(pos, gain = 1, lowpass = null) {
     const c = this.ctx;
     const g = c.createGain();
+    let route = g;
     let vol = gain;
     if (pos) {
       const L = this.listener;
@@ -55,9 +104,17 @@ export class Sfx {
         const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw);
         p.pan.value = dist > 0.01 ? Math.max(-1, Math.min(1, (dx * rx + dz * rz) / dist)) * 0.85 : 0;
         g.connect(p);
-        p.connect(this.master);
-      } else g.connect(this.master);
-    } else g.connect(this.master);
+        route = p;
+      }
+    }
+    if (lowpass) {
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = lowpass;
+      filter.Q.value = 0.65;
+      route.connect(filter);
+      filter.connect(this.master);
+    } else route.connect(this.master);
     g.gain.value = vol;
     return g;
   }
@@ -98,28 +155,70 @@ export class Sfx {
 
   shot(id) {
     if (!this.ctx) return;
-    switch (id) {
-      case 'pistol':
-        this.noiseHit({ dur: 0.16, freq: 3800, freqEnd: 600, gain: 0.8 });
-        this.tone({ freq: 180, freqEnd: 60, dur: 0.12, type: 'triangle', gain: 0.7 });
-        break;
-      case 'shotgun':
-        this.noiseHit({ dur: 0.45, freq: 2200, freqEnd: 200, gain: 1.2 });
-        this.tone({ freq: 110, freqEnd: 35, dur: 0.3, type: 'sine', gain: 1.0 });
-        this.tone({ freq: 900, freqEnd: 500, dur: 0.05, type: 'square', gain: 0.1, delay: 0.32 });
-        this.tone({ freq: 700, freqEnd: 400, dur: 0.05, type: 'square', gain: 0.1, delay: 0.42 });
-        break;
-      case 'smg':
-        this.noiseHit({ dur: 0.09, freq: 5000, freqEnd: 1200, gain: 0.55 });
-        this.tone({ freq: 240, freqEnd: 90, dur: 0.07, type: 'triangle', gain: 0.45 });
-        break;
-      case 'rifle':
-      default:
-        this.noiseHit({ dur: 0.22, freq: 3000, freqEnd: 400, gain: 0.95 });
-        this.tone({ freq: 140, freqEnd: 45, dur: 0.16, type: 'sawtooth', gain: 0.35 });
-        this.tone({ freq: 90, freqEnd: 40, dur: 0.2, type: 'sine', gain: 0.7 });
-        break;
-    }
+    const pitch = 0.96 + Math.random() * 0.08;
+    const volume = 0.94 + Math.random() * 0.12;
+    const dest = this.weaponBus || this.master;
+    const specs = {
+      pistol: {
+        crack: [0.085, 'highpass', 5200, 1050, 0.76],
+        body: [185, 58, 0.115, 'triangle', 0.48],
+        click: [1500, 540, 0.035, 'square', 0.08],
+      },
+      shotgun: {
+        crack: [0.23, 'bandpass', 1850, 360, 1.15],
+        body: [94, 30, 0.31, 'sine', 0.95],
+        click: [760, 220, 0.11, 'triangle', 0.26],
+      },
+      smg: {
+        crack: [0.052, 'highpass', 6100, 1750, 0.56],
+        body: [260, 96, 0.065, 'triangle', 0.36],
+        click: [1380, 720, 0.04, 'square', 0.12],
+      },
+      rifle: {
+        crack: [0.15, 'bandpass', 3900, 650, 0.96],
+        body: [132, 38, 0.19, 'sawtooth', 0.42],
+        click: [920, 280, 0.075, 'triangle', 0.22],
+      },
+    };
+    const spec = specs[id] || specs.rifle;
+    const [crackDur, crackType, crackFreq, crackEnd, crackGain] = spec.crack;
+    const [bodyFreq, bodyEnd, bodyDur, bodyType, bodyGain] = spec.body;
+    const [clickFreq, clickEnd, clickDur, clickType, clickGain] = spec.click;
+    this.noiseHit({
+      dur: crackDur, type: crackType, freq: crackFreq * pitch, freqEnd: crackEnd * pitch,
+      gain: crackGain * volume, attack: 0.001, dest,
+    });
+    this.tone({
+      freq: bodyFreq * pitch, freqEnd: bodyEnd * pitch, dur: bodyDur,
+      type: bodyType, gain: bodyGain * volume, attack: 0.002, dest,
+    });
+    this.tone({
+      freq: clickFreq * pitch, freqEnd: clickEnd * pitch, dur: clickDur,
+      type: clickType, gain: clickGain * volume, attack: 0.001, delay: crackDur * 0.18, dest,
+    });
+  }
+
+  casing() {
+    if (!this.ctx) return;
+    const dest = this.weaponBus || this.master;
+    const pitch = 0.9 + Math.random() * 0.2;
+    this.noiseHit({ dur: 0.055, type: 'bandpass', freq: 6200 * pitch, freqEnd: 2600, gain: 0.13, attack: 0.001, dest });
+    this.tone({ freq: 1480 * pitch, freqEnd: 730, dur: 0.075, type: 'triangle', gain: 0.11, dest });
+  }
+
+  meleeSwing() {
+    if (!this.ctx) return;
+    const dest = this.weaponBus || this.master;
+    this.noiseHit({ dur: 0.22, type: 'bandpass', freq: 3100, freqEnd: 780, gain: 0.32, attack: 0.012, dest });
+    this.tone({ freq: 520, freqEnd: 180, dur: 0.18, type: 'sine', gain: 0.12, dest });
+  }
+
+  meleeImpact(pos) {
+    if (!this.ctx) return;
+    const dest = this.out(pos, 0.8);
+    this.noiseHit({ dur: 0.12, type: 'bandpass', freq: 3200, freqEnd: 900, gain: 0.42, attack: 0.001, dest });
+    this.tone({ freq: 2100, freqEnd: 580, dur: 0.17, type: 'triangle', gain: 0.42, dest });
+    this.tone({ freq: 180, freqEnd: 70, dur: 0.12, type: 'sine', gain: 0.25, dest });
   }
 
   empty() { if (this.ctx) this.tone({ freq: 1400, freqEnd: 900, dur: 0.04, type: 'square', gain: 0.15 }); }
@@ -189,7 +288,10 @@ export class Sfx {
 
   enemyShot(pos, drone) {
     if (!this.ctx) return;
-    const o = this.out(pos, 0.9);
+    const L = this.listener;
+    const dist = Math.hypot(pos.x - L.x, pos.z - L.z);
+    const cutoff = Math.max(600, 5000 - dist * 105);
+    const o = this.out(pos, 0.9, cutoff);
     if (drone) this.tone({ freq: 1600, freqEnd: 400, dur: 0.18, type: 'sawtooth', gain: 0.25, dest: o });
     else this.tone({ freq: 700, freqEnd: 120, dur: 0.25, type: 'square', gain: 0.3, dest: o });
     this.noiseHit({ dur: 0.1, type: 'bandpass', freq: 1500, gain: 0.3, dest: o });

@@ -21,16 +21,19 @@ e **drones armados**. A cada onda os inimigos ficam mais numerosos, resistentes 
 | --- | --- |
 | Mover | `W` `A` `S` `D` (ou setas) |
 | Correr | `Shift` (andando para frente) |
+| Agachar | Segure `Ctrl` esquerdo/direito ou `C` |
 | Pular | `Espaço` |
 | Mirar / olhar | Mouse |
 | Atirar | Botão esquerdo |
 | Mira precisa (zoom) | Botão direito (segurar) |
 | Recarregar | `R` |
-| Trocar de arma | `1` `2` `3` `4` ou roda do mouse |
+| Trocar de arma | `1` a `5` ou roda do mouse |
+| Golpe rápido com qualquer arma | `V` (golpe em arco; volta à arma anterior) |
 | Pausar | `Esc` (ou `P`) |
 
-Clique em **JOGAR** na tela inicial. O mouse só é capturado depois desse clique.
-Para soltar o mouse, aperte `Esc` (o jogo pausa).
+Clique em **JOGAR** na tela inicial. O jogo tenta ativar tela cheia, bloquear atalhos
+do navegador e capturar o mouse. Para soltar o mouse, aperte `Esc` (o jogo pausa).
+Se `Ctrl` fechar a aba no seu navegador, use `C` para agachar.
 
 **Recomendado para computador com teclado e mouse.** No celular o jogo abre, mas
 ainda não tem controles de toque (a tela inicial avisa isso).
@@ -43,10 +46,14 @@ ainda não tem controles de toque (a tela inicial avisa isso).
 | 2 | Shotgun Trovão-12 | 9 projéteis por tiro, curta distância | 9 × 13 | 68/min | 6 | 2,8 s |
 | 3 | Metralhadora Vespa | automática, muito rápida | 14 | 820/min | 45 | 2,1 s |
 | 4 | Rifle Lobo-47 (estilo AK) | automático, dano e recuo moderados | 34 | 600/min | 30 | 2,5 s |
+| 5 | Katana de campo | corpo a corpo, alcance de 2,5 m | 130 | 100/min | — | — |
 
 Cada arma também tem dispersão, recuo e perda de dano por distância diferentes.
 Atirar parado, atrás de cobertura e com a mira precisa (botão direito) deixa
-os tiros mais certeiros. Tiros na cabeça dos robôs causam dano dobrado.
+os tiros mais certeiros. Agachar reduz a dispersão e permite se esconder atrás
+de sacos de areia baixos. Tiros na cabeça dos robôs causam dano dobrado.
+A katana não usa munição; clique esquerdo para atacar com ela. `V` faz um golpe
+rápido com qualquer arma e retorna à arma selecionada.
 
 ### Inimigos
 
@@ -103,7 +110,7 @@ src/style.css         visual da interface (estética militar futurista)
 src/game/Game.js      laço principal, estados, pontuação, renderização
 src/game/World.js     mapa de trincheiras, colisões, raycast e navegação dos robôs
 src/game/Player.js    movimento em primeira pessoa, pulo, colisão, câmera
-src/game/Weapons.js   as 4 armas, disparo, recarga, mira, recuo e modelos
+src/game/Weapons.js   as 5 armas, combate corpo a corpo, disparo e recarga
 src/game/Enemies.js   robôs, drones, projéteis inimigos e itens
 src/game/Waves.js     ondas progressivas e condição de vitória
 src/game/Effects.js   faíscas, poeira, fumaça, rastros e clarões
@@ -119,7 +126,7 @@ src/game/textures.js  texturas geradas por código
 - A captura do mouse pode falhar dentro do painel de prévia do Replit; abra o jogo em
   uma aba própria. Se o navegador recusar a captura ao voltar da pausa, aparece o aviso
   “Clique na tela para capturar o mouse” e a ação fica congelada até você clicar.
-- Não há agachar, granadas, multijogador nem salvamento da partida no meio de uma onda.
+- Não há granadas, multijogador nem salvamento da partida no meio de uma onda.
 - Os gráficos são propositalmente simples (formas geométricas) para rodar leve no
   navegador. Em computadores sem placa de vídeo o desempenho pode cair.
 - Publicar o jogo como site no Replit (Deploy) pode exigir um plano pago, dependendo das

@@ -332,6 +332,20 @@ export class World {
     return hit;
   }
 
+  canOccupy(pos, radius, height, feetClearance = 0.2) {
+    const list = this.nearby(pos.x, pos.z, this._fitList || (this._fitList = []));
+    const minY = pos.y + feetClearance, maxY = pos.y + height;
+    const radiusSq = radius * radius;
+    for (const box of list) {
+      if (box.max.y <= minY || box.min.y >= maxY) continue;
+      const x = Math.max(box.min.x, Math.min(pos.x, box.max.x));
+      const z = Math.max(box.min.z, Math.min(pos.z, box.max.z));
+      const dx = pos.x - x, dz = pos.z - z;
+      if (dx * dx + dz * dz < radiusSq) return false;
+    }
+    return true;
+  }
+
   // Altura do "chão" sob o círculo, considerando topos de objetos até maxY.
   groundAt(x, z, radius, maxY) {
     const list = this.nearby(x, z, this._tmpList2 || (this._tmpList2 = []));

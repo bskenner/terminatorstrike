@@ -54,6 +54,8 @@ html, body {
 #ammo-mag.empty { color: var(--red); }
 #ammo .sep { font-size: 26px; color: var(--dim); margin: 0 6px; }
 #ammo-res { font-size: 24px; color: var(--text); }
+#ammo.melee .sep { display: none; }
+#ammo.melee #ammo-res { font-size: 15px; letter-spacing: 1px; }
 #reload-wrap { height: 4px; background: rgba(255,255,255,.08); margin: 4px 0 6px; visibility: hidden; }
 #reload-wrap.on { visibility: visible; }
 #reload-bar { height: 100%; width: 0; background: var(--amber); }

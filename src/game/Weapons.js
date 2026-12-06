@@ -24,6 +24,11 @@ export const WEAPONS = [
     damage: 34, pellets: 1, rpm: 600, mag: 30, reserve: 120, reload: 2.5,
     spread: 0.012, moveSpread: 0.05, recoil: 0.024, bloom: 0.007, range: 160, falloff: 0.15, adsFov: 45,
   },
+  {
+    id: 'katana', slot: 5, name: 'Katana de campo', auto: false, melee: true,
+    damage: 130, pellets: 1, rpm: 100, mag: 0, reserve: 0, reload: 0,
+    spread: 0, moveSpread: 0, recoil: 0, bloom: 0, range: 2.5, falloff: 0, adsFov: 75,
+  },
 ];
 
 const BASE_FOV = 75;
@@ -46,14 +51,41 @@ function part(group, geo, material, x, y, z, rx = 0, ry = 0, rz = 0) {
 // e retorna também o ponto do cano e o carregador (para animação).
 function buildModel(id) {
   const g = new THREE.Group();
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const C = (r, l, s = 10) => new THREE.CylinderGeometry(r, r, l, s).rotateX(Math.PI / 2);
+  if (id === 'katana') {
+    const blade = mat(0xb5b9b4, 0.24, 0.78, { metalness: 0.82 });
+    const edge = mat(0xe4dfc9, 0.2, 0.86);
+    const guard = mat(0x4a4438, 0.62, 0.58);
+    const grip = mat(0x3c3028, 0.86, 0.08);
+    const wrap = mat(0x9a6547, 0.82, 0.06);
+    part(g, B(0.038, 0.014, 0.92), blade, 0, 0.025, -0.43, -0.035);
+    part(g, B(0.006, 0.009, 0.82), edge, 0.021, 0.027, -0.43, -0.035);
+    part(g, new THREE.ConeGeometry(0.024, 0.14, 4).rotateX(Math.PI / 2), blade, 0, 0.025, -0.95);
+    part(g, B(0.2, 0.026, 0.055), guard, 0, 0.01, 0.075);
+    part(g, C(0.034, 0.34, 6), grip, 0, -0.005, 0.28);
+    part(g, B(0.08, 0.07, 0.075), guard, 0, -0.005, 0.47);
+    for (let i = 0; i < 5; i++) {
+      const band = part(g, new THREE.TorusGeometry(0.035, 0.0045, 4, 8), wrap, 0, -0.005, 0.15 + i * 0.055);
+      band.rotation.x = Math.PI / 2;
+      band.rotation.z = i % 2 ? 0.3 : -0.3;
+    }
+    const magMesh = new THREE.Group(), boltMesh = new THREE.Group(), supportHand = new THREE.Group();
+    magMesh.visible = boltMesh.visible = supportHand.visible = false;
+    g.add(magMesh, boltMesh, supportHand);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    return {
+      group: g, muzzle: new THREE.Vector3(0, 0.02, -0.98),
+      magMesh, magRest: magMesh.position.clone(), magRotation: magMesh.rotation.clone(),
+      boltMesh, boltRest: boltMesh.position.clone(), supportHand, handRest: supportHand.position.clone(),
+    };
+  }
   const metalTexture = TX.metalTexture();
   const dark = mat(0x4b463b, 0.6, 0.32, { map: metalTexture });
   const gun = mat(0x70634f, 0.48, 0.38, { map: metalTexture });
   const accent = mat(0xb08047, 0.5, 0.28, { emissive: 0x120b03 });
   const glow = new THREE.MeshBasicMaterial({ color: 0xd2ad70 });
   const wood = new THREE.MeshStandardMaterial({ map: TX.planksTexture(), color: 0xb07a4a, roughness: 0.7 });
-  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-  const C = (r, l, s = 10) => new THREE.CylinderGeometry(r, r, l, s).rotateX(Math.PI / 2);
   let muzzle = new THREE.Vector3(), magMesh, boltMesh;
 
   if (id === 'pistol') {
@@ -175,6 +207,9 @@ export class WeaponSystem {
     this.swayY = 0;
     this.shotsFired = 0;
     this.hits = 0;
+    this.katanaIndex = WEAPONS.findIndex((w) => w.id === 'katana');
+    this.meleeActive = null;
+    this.meleeCooldown = 0;
     this.select(3, true);
   }
 
@@ -183,6 +218,7 @@ export class WeaponSystem {
 
   select(i, instant = false) {
     if (i < 0 || i >= WEAPONS.length) return;
+    if (this.meleeActive) this.cancelMelee();
     if (i === this.current && !instant) return;
     const oldModel = this.models[this.current];
     oldModel.magMesh.visible = true;
@@ -206,6 +242,58 @@ export class WeaponSystem {
 
   cycle(dir) {
     this.select((this.current + dir + WEAPONS.length) % WEAPONS.length);
+  }
+
+  quickMelee() {
+    return this.startMelee(this.current !== this.katanaIndex);
+  }
+
+  startMelee(temporary) {
+    if (this.meleeActive || this.meleeCooldown > 0) return false;
+    const isTemporary = temporary && this.current !== this.katanaIndex;
+    this.meleeActive = { elapsed: 0, duration: 0.6, temporary: isTemporary, returnIndex: this.current };
+    this.meleeCooldown = 0.6;
+    const sword = this.models[this.katanaIndex].group;
+    if (isTemporary) this.models[this.current].group.visible = false;
+    sword.visible = true;
+    this.flash.visible = false;
+    this.flashT = 0;
+    this.game.sfx.meleeSwing();
+    this.resolveMeleeHit();
+    return true;
+  }
+
+  cancelMelee() {
+    if (!this.meleeActive) return;
+    const active = this.meleeActive;
+    const sword = this.models[this.katanaIndex].group;
+    sword.rotation.set(0, 0, 0);
+    if (active.temporary) {
+      sword.visible = false;
+      this.models[active.returnIndex].group.visible = true;
+    }
+    this.meleeActive = null;
+  }
+
+  resolveMeleeHit() {
+    const g = this.game, player = g.player, origin = player.eyePos;
+    g.camera.getWorldDirection(this._fwd);
+    let hit = false;
+    for (const enemy of g.enemies.list) {
+      if (!enemy.alive || (enemy.kind === 'drone' && enemy.pos.y > 4.3)) continue;
+      this._muz.set(enemy.pos.x, enemy.pos.y + (enemy.kind === 'drone' ? -0.35 : 1.15), enemy.pos.z);
+      this._dir.subVectors(this._muz, origin);
+      const distance = this._dir.length();
+      if (distance > 2.5 || distance < 0.05) continue;
+      this._dir.divideScalar(distance);
+      if (this._fwd.dot(this._dir) < 0.76 || g.world.segmentBlocked(origin, this._muz)) continue;
+      enemy.damage(WEAPONS[this.katanaIndex].damage, this._muz, this._fwd, false);
+      g.effects.sparkBurst(this._muz, 12, this._fwd.clone().negate(), 0xffc060);
+      g.sfx.meleeImpact(this._muz);
+      hit = true;
+    }
+    if (hit) g.ui.hitmarker(false);
+    g.enemies.alertAll();
   }
 
   startReload() {
@@ -252,6 +340,7 @@ export class WeaponSystem {
   currentSpread() {
     const d = this.def, p = this.game.player;
     let s = d.spread + d.moveSpread * p.speed01 + this.bloomAcc;
+    if (p.crouched) s *= 0.68;
     if (!p.onGround) s += 0.06;
     if (this.adsT > 0.5 && d.id !== 'shotgun') s *= 0.45;
     else if (this.adsT > 0.5) s *= 0.8;
@@ -261,6 +350,11 @@ export class WeaponSystem {
   update(dt) {
     const g = this.game, d = this.def, s = this.cur;
     this.cooldown -= dt;
+    this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
+    if (this.meleeActive) {
+      this.meleeActive.elapsed += dt;
+      if (this.meleeActive.elapsed >= this.meleeActive.duration) this.cancelMelee();
+    }
     if (this.switching > 0) this.switching = Math.max(0, this.switching - dt);
     if (this.reloading > 0 && d.id === 'shotgun' && this.trigger && s.mag > 0) this.cancelReload();
     if (this.reloading > 0) {
@@ -295,7 +389,7 @@ export class WeaponSystem {
       }
     }
     // mira
-    const wantAds = g.input.mouse[2] && this.reloading <= 0 && this.switching <= 0 && !g.player.running;
+    const wantAds = !d.melee && g.input.mouse[2] && this.reloading <= 0 && this.switching <= 0 && !g.player.running;
     this.ads = wantAds;
     this.adsT += ((wantAds ? 1 : 0) - this.adsT) * Math.min(1, dt * 14);
     const fov = BASE_FOV + (d.adsFov - BASE_FOV) * this.adsT;
@@ -304,9 +398,10 @@ export class WeaponSystem {
     this.bloomAcc = Math.max(0, this.bloomAcc - dt * 0.08);
 
     // disparo
-    if (this.trigger && this.cooldown <= 0 && this.switching <= 0 && this.reloading <= 0 && g.player.alive) {
+    if (this.trigger && !this.meleeActive && this.cooldown <= 0 && this.switching <= 0 && this.reloading <= 0 && g.player.alive) {
       if (d.auto || this.semiReady) {
-        if (s.mag > 0) this.fire();
+        if (d.melee) this.fire();
+        else if (s.mag > 0) this.fire();
         else {
           this.semiReady = false;
           this.cooldown = 0.25;
@@ -323,6 +418,12 @@ export class WeaponSystem {
 
   fire() {
     const g = this.game, d = this.def, s = this.cur, cam = g.camera;
+    if (d.melee) {
+      this.cooldown = 60 / d.rpm;
+      this.semiReady = false;
+      this.startMelee(false);
+      return;
+    }
     s.mag--;
     this.cooldown = 60 / d.rpm;
     this.semiReady = false;
@@ -377,6 +478,7 @@ export class WeaponSystem {
     this.flashT = 0.045;
     g.effects.flash(this._muz, d.id === 'shotgun' ? 40 : 22, 0.06);
     g.sfx.shot(d.id);
+    g.sfx.casing();
     g.enemies.alertAll();
   }
 
@@ -432,6 +534,13 @@ export class WeaponSystem {
         const boltStroke = Math.max(0, Math.min(1, (t - 0.84) / 0.13));
         m.boltMesh.position.z += 0.07 * Math.sin(boltStroke * Math.PI);
       }
+    }
+    const sword = this.models[this.katanaIndex].group;
+    sword.rotation.set(0, 0, 0);
+    if (this.meleeActive) {
+      const t = this.meleeActive.elapsed / this.meleeActive.duration;
+      const swing = Math.sin(Math.max(0, Math.min(1, (t - 0.08) / 0.78)) * Math.PI);
+      sword.rotation.set(-0.95 * swing, 0.18 * swing, -1.25 * swing);
     }
     if (this.switching > 0) { const k = this.switching / 0.35; dy -= 0.3 * k; rx -= 0.6 * k; }
     pos.y += dy;

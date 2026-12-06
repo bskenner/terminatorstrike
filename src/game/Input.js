@@ -5,6 +5,11 @@ export function wheelThresholdForSensitivity(value = 1) {
 }
 
 const WHEEL_GESTURE_IDLE_MS = 300;
+const GAME_KEYS = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'Space', 'Tab', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyC',
+  'KeyR', 'KeyV', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
+]);
 
 export class Input {
   constructor(game, canvas) {
@@ -83,14 +88,15 @@ export class Input {
   onKey(e, down) {
     const g = this.game;
     if (g.state !== 'playing') return;
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+    if (GAME_KEYS.has(e.code) || (e.ctrlKey && e.code === 'KeyW')) e.preventDefault();
     if (down) {
       if (!this.keys.has(e.code)) {
         if (e.code === 'KeyR') g.weapons.startReload();
         else if (e.code.startsWith('Digit')) {
           const n = parseInt(e.code.slice(5), 10);
-          if (n >= 1 && n <= 4) g.weapons.select(n - 1);
-        } else if (e.code === 'KeyP') g.pause();
+          if (n >= 1 && n <= 5) g.weapons.select(n - 1);
+        } else if (e.code === 'KeyV') g.weapons.quickMelee();
+        else if (e.code === 'KeyP') g.pause();
       }
       this.keys.add(e.code);
     } else this.keys.delete(e.code);

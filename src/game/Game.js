@@ -177,6 +177,7 @@ export class Game {
     this.ui.clearMessages();
     this.ui.show(null);
     this.state = 'playing';
+    this.enterGameMode();
     this.input.requestLock();
     this.ui.setLockHint(!this.input.locked);
     this.waves.start(1);
@@ -186,6 +187,7 @@ export class Game {
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this.weapons.cancelMelee();
     this.weapons.setTrigger(false);
     this.showPauseSettings(false);
     this.ui.el.pauseMsg.textContent = 'O jogo está parado. Clique em Continuar para voltar à trincheira.';
@@ -198,6 +200,7 @@ export class Game {
     this.sfx.init();
     this.state = 'playing';
     this.ui.show(null);
+    this.enterGameMode();
     this.input.requestLock();
     this.ui.setLockHint(!this.input.locked);
     this.lastT = performance.now();
@@ -205,9 +208,11 @@ export class Game {
 
   toMenu() {
     this.state = 'menu';
+    this.weapons.cancelMelee();
     this.enemies.clear();
     this.effects.clear();
     this.input.exitLock();
+    this.exitGameMode();
     this.ui.updateBest();
     this.ui.show('menu');
   }
@@ -220,11 +225,13 @@ export class Game {
 
   onPlayerDeath() {
     this.state = 'gameover';
+    this.weapons.cancelMelee();
     this.weapons.setTrigger(false);
     this.saveBest();
     this.ui.showMessage('Você foi derrotado', 3, 'danger');
     this.sfx.defeat();
     this.input.exitLock();
+    this.exitGameMode();
     // pequena pausa dramática antes da tela de derrota
     setTimeout(() => {
       if (this.state !== 'gameover') return;
@@ -235,10 +242,12 @@ export class Game {
 
   onVictory() {
     this.state = 'victory';
+    this.weapons.cancelMelee();
     this.weapons.setTrigger(false);
     this.saveBest();
     this.sfx.victory();
     this.input.exitLock();
+    this.exitGameMode();
     this.ui.el.vicStats.innerHTML = this.ui.statsHtml('Todas as ondas foram repelidas.');
     this.ui.show('victory');
   }
@@ -247,6 +256,25 @@ export class Game {
     if (this.score > this.best) {
       this.best = this.score;
       try { localStorage.setItem('ts.best', String(this.best)); } catch { /* ignore */ }
+    }
+  }
+
+  enterGameMode() {
+    try {
+      const fullscreen = document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+      if (fullscreen && typeof fullscreen.catch === 'function') fullscreen.catch(() => {});
+    } catch { /* alguns painéis de prévia não permitem tela cheia */ }
+    try {
+      const keyboardLock = navigator.keyboard?.lock?.();
+      if (keyboardLock && typeof keyboardLock.catch === 'function') keyboardLock.catch(() => {});
+    } catch { /* atalhos continuam protegidos por preventDefault quando possível */ }
+  }
+
+  exitGameMode() {
+    try { navigator.keyboard?.unlock?.(); } catch { /* API opcional */ }
+    if (document.fullscreenElement && document.exitFullscreen) {
+      const exit = document.exitFullscreen();
+      if (exit && typeof exit.catch === 'function') exit.catch(() => {});
     }
   }
 

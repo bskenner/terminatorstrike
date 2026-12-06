@@ -278,7 +278,7 @@ export class Robot extends Enemy {
   shoot() {
     const g = this.game, p = g.player;
     this.muzzle.getWorldPosition(_v);
-    const target = _t.set(p.pos.x, p.pos.y + 1.2, p.pos.z);
+    const target = _t.set(p.pos.x, p.pos.y + p.eye, p.pos.z);
     const dist = _v.distanceTo(target);
     // leva em conta a velocidade do jogador (parcialmente)
     target.addScaledVector(p.vel, dist / 30 * 0.5);
@@ -393,7 +393,7 @@ export class Drone extends Enemy {
     this.tickFlash(dt);
     for (const r of this.rotors) r.rotation.z += dt * 40;
 
-    const tgt = _t.set(p.pos.x, p.pos.y + 1.4, p.pos.z);
+    const tgt = _t.set(p.pos.x, p.pos.y + p.eye, p.pos.z);
     this.losT -= dt;
     if (this.losT <= 0) {
       this.losT = 0.2 + Math.random() * 0.15;
@@ -560,10 +560,10 @@ export class EnemyManager {
       let done = b.life <= 0;
       // acerto no jogador: distância do segmento ao "eixo" do jogador
       if (!done && p.alive) {
-        const cy = Math.max(pe.y + 0.3, Math.min(pe.y + 1.55, np.y));
+        const cy = Math.max(pe.y + 0.25, Math.min(pe.y + p.height - 0.08, np.y));
         const ddx = np.x - pe.x, ddy = np.y - cy, ddz = np.z - pe.z;
         const mx = (prev.x + np.x) / 2 - pe.x, mz = (prev.z + np.z) / 2 - pe.z;
-        if (ddx * ddx + ddy * ddy + ddz * ddz < 0.36 || (mx * mx + mz * mz < 0.3 && Math.abs(ddy) < 0.6)) {
+        if (ddx * ddx + ddy * ddy + ddz * ddz < 0.36 || (mx * mx + mz * mz < 0.3 && Math.abs(ddy) < Math.min(0.6, p.height * 0.5))) {
           p.damage(b.dmg, b.from);
           g.effects.energyBurst(np, 10, 0xff6040);
           done = true;

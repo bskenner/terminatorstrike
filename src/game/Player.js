@@ -11,6 +11,7 @@ export class Player {
     this.radius = 0.35;
     this.height = 1.75;
     this.eye = 1.62;
+    this.crouched = false;
     this.maxHealth = 100;
     this._wish = new THREE.Vector3();
     this.reset();
@@ -30,6 +31,9 @@ export class Player {
     this.bob = 0;
     this.speed01 = 0;
     this.running = false;
+    this.height = 1.75;
+    this.eye = 1.62;
+    this.crouched = false;
   }
 
   get eyePos() {
@@ -53,6 +57,15 @@ export class Player {
   update(dt) {
     const g = this.game, inp = g.input;
     const world = g.world;
+    const wantsCrouch = inp.key('ControlLeft') || inp.key('ControlRight') || inp.key('KeyC');
+    if (wantsCrouch) this.crouched = true;
+    else if (!this.crouched || world.canOccupy(this.pos, this.radius, 1.75)) this.crouched = false;
+    const postureT = Math.min(1, dt * 10);
+    const targetHeight = this.crouched ? 1.15 : 1.75;
+    const targetEye = this.crouched ? 1.02 : 1.62;
+    this.height += (targetHeight - this.height) * postureT;
+    this.eye += (targetEye - this.eye) * postureT;
+
     // direção desejada
     let fx = 0, fz = 0;
     if (inp.key('KeyW') || inp.key('ArrowUp')) fz -= 1;
@@ -64,8 +77,8 @@ export class Player {
     const moving = w.lengthSq() > 0;
     if (moving) w.normalize();
     const ads = g.weapons.ads;
-    this.running = moving && (inp.key('ShiftLeft') || inp.key('ShiftRight')) && !ads && fz < 0;
-    const speed = ads ? ADS_SPEED : this.running ? RUN : WALK;
+    this.running = moving && (inp.key('ShiftLeft') || inp.key('ShiftRight')) && !ads && !this.crouched && fz < 0;
+    const speed = this.crouched ? WALK * 0.5 : ads ? ADS_SPEED : this.running ? RUN : WALK;
     const accel = this.onGround ? 14 : 3;
     const k = Math.min(1, accel * dt);
     this.vel.x += (w.x * speed - this.vel.x) * k;

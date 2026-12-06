@@ -11,14 +11,15 @@ export class UI {
       hud: $('hud'), menu: $('menu'), pause: $('pause'), gameover: $('gameover'), victory: $('victory'),
       wave: $('wave-num'), waveTotal: $('wave-total'), enemies: $('enemies-left'), score: $('score'),
       health: $('health-num'), healthBar: $('health-bar'), healthPanel: $('health-panel'),
-      weapon: $('weapon-name'), mag: $('ammo-mag'), res: $('ammo-res'), slots: $('slots'),
+      weapon: $('weapon-name'), ammo: $('ammo'), mag: $('ammo-mag'), res: $('ammo-res'), slots: $('slots'),
       reloadWrap: $('reload-wrap'), reloadBar: $('reload-bar'),
       msg: $('message'), sub: $('submessage'), cross: $('crosshair'), hit: $('hitmarker'), vig: $('vignette'),
       radar: $('radar'), lockHint: $('lock-hint'), pauseMsg: $('pause-msg'),
       goStats: $('go-stats'), vicStats: $('vic-stats'), best: $('best'), deviceNote: $('device-note'),
     };
     this.el.waveTotal.textContent = `/${TOTAL_WAVES}`;
-    this.el.slots.innerHTML = WEAPONS.map((w, i) => `<span class="slot" data-i="${i}">${w.slot} ${w.id === 'pistol' ? 'PST' : w.id === 'shotgun' ? 'SHG' : w.id === 'smg' ? 'MTR' : 'RFL'}</span>`).join('');
+    const slotLabels = { pistol: 'PST', shotgun: 'SHG', smg: 'MTR', rifle: 'RFL', katana: 'KAT' };
+    this.el.slots.innerHTML = WEAPONS.map((w, i) => `<span class="slot" data-i="${i}">${w.slot} ${slotLabels[w.id]}</span>`).join('');
     this.slotEls = [...this.el.slots.querySelectorAll('.slot')];
     this.radarCtx = this.el.radar.getContext('2d');
     this.msgT = 0; this.subT = 0; this.hitT = 0; this.vigT = 0;
@@ -69,10 +70,12 @@ export class UI {
       this.el.healthPanel.classList.toggle('low', hp <= 30);
     }
     const s = w.cur;
-    this.set('mag', this.el.mag, String(s.mag));
-    this.set('res', this.el.res, String(s.reserve));
-    this.el.mag.classList.toggle('empty', s.mag === 0);
-    if (w.reloading > 0) {
+    const melee = w.def.melee === true;
+    this.set('mag', this.el.mag, melee ? '—' : String(s.mag));
+    this.set('res', this.el.res, melee ? 'CORPO A CORPO' : String(s.reserve));
+    this.el.ammo.classList.toggle('melee', melee);
+    this.el.mag.classList.toggle('empty', !melee && s.mag === 0);
+    if (w.reloading > 0 && !melee) {
       this.el.reloadWrap.classList.add('on');
       this.el.reloadBar.style.width = `${(1 - w.reloading / w.reloadTotal) * 100}%`;
     } else this.el.reloadWrap.classList.remove('on');
