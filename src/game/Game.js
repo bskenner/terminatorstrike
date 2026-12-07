@@ -10,6 +10,7 @@ import { Sfx } from './Audio.js';
 import { UI } from './UI.js';
 import { Input, wheelThresholdForSensitivity } from './Input.js';
 import { WaveManager } from './Waves.js';
+import { NetworkManager } from './Network.js';
 import * as TX from './textures.js';
 
 const SCORE = { robot: 100, drone: 150, head: 50 };
@@ -73,6 +74,7 @@ export class Game {
     this.weapons = new WeaponSystem(this);
     this.enemies = new EnemyManager(this);
     this.waves = new WaveManager(this);
+    this.network = new NetworkManager(this);
     this.input = new Input(this, r.domElement);
 
     this.state = 'menu';
@@ -138,10 +140,66 @@ export class Game {
     setMouseSensitivity(this.settings.sensitivity);
     setWheelSensitivity(this.settings.wheelSensitivity);
     setVolume(this.settings.volume);
-    $('btn-play').addEventListener('click', () => this.newGame());
-    $('btn-restart').addEventListener('click', () => this.newGame());
-    $('btn-again').addEventListener('click', () => this.newGame());
-    $('btn-restart-pause').addEventListener('click', () => this.newGame());
+    const nickname = $('mp-nickname');
+    nickname.value = localStorage.getItem('ts.nickname') || '';
+    nickname.addEventListener('input', () => {
+      try { localStorage.setItem('ts.nickname', nickname.value.slice(0, 18)); } catch {}
+    });
+    const inviteCode = new URLSearchParams(location.search).get('sala');
+    if (inviteCode) $('mp-room-code').value = inviteCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const lockMenuButtons = (locked) => {
+      for (const id of ['btn-single', 'btn-create-room', 'btn-join-room']) $(id).disabled = locked;
+    };
+    $('btn-single').addEventListener('click', () => {
+      if (this.network.active) this.network.leaveRoom();
+      this.newGame();
+    });
+    $('btn-create-room').addEventListener('click', async () => {
+      $('mp-error').textContent = '';
+      if (!nickname.value.trim()) {
+        this.setNetworkError('Digite um apelido para criar a sala.');
+        nickname.focus();
+        return;
+      }
+      lockMenuButtons(true);
+      try {
+        await this.network.createRoom(nickname.value);
+        try { localStorage.setItem('ts.nickname', this.network.localName); } catch {}
+      } catch (error) {
+        this.setNetworkError(error.message || 'Não foi possível criar a sala.', false);
+      } finally { lockMenuButtons(false); }
+    });
+    $('btn-join-room').addEventListener('click', async () => {
+      $('mp-error').textContent = '';
+      if (!nickname.value.trim()) {
+        this.setNetworkError('Digite um apelido para entrar na sala.');
+        nickname.focus();
+        return;
+      }
+      lockMenuButtons(true);
+      try {
+        await this.network.joinRoom($('mp-room-code').value, nickname.value);
+        try { localStorage.setItem('ts.nickname', this.network.localName); } catch {}
+      } catch (error) {
+        this.setNetworkError(error.message || 'Sala não encontrada', false);
+      } finally { lockMenuButtons(false); }
+    });
+    $('btn-lobby-ready').addEventListener('click', () => this.network.toggleReady());
+    $('btn-lobby-start').addEventListener('click', () => this.network.startMatch());
+    $('btn-lobby-back').addEventListener('click', () => this.toMenu());
+    $('btn-copy-room').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(this.network.roomCode);
+        this.setLobbyError('Código copiado.');
+      } catch { this.setLobbyError('Não foi possível copiar automaticamente.'); }
+    });
+    $('btn-copy-invite').addEventListener('click', async () => {
+      const invite = await this.network.copyInvite();
+      this.setLobbyError(`Link de convite: ${invite}`);
+    });
+    $('btn-restart').addEventListener('click', () => this.restartMatch());
+    $('btn-again').addEventListener('click', () => this.restartMatch());
+    $('btn-restart-pause').addEventListener('click', () => this.restartMatch());
     $('btn-resume').addEventListener('click', () => this.resume());
     $('btn-pause-settings').addEventListener('click', () => this.showPauseSettings(true));
     $('btn-pause-settings-back').addEventListener('click', () => this.showPauseSettings(false));
@@ -164,6 +222,7 @@ export class Game {
 
   // ---------- estados ----------
   newGame() {
+    if (this.network.active) this.network.leaveRoom();
     this.sfx.init();
     this.enemies.clear();
     this.effects.clear();
@@ -182,6 +241,163 @@ export class Game {
     this.ui.setLockHint(!this.input.locked);
     this.waves.start(1);
     this.lastT = performance.now();
+  }
+
+  restartMatch() {
+    if (this.network.active) {
+      if (!this.network.isHost) {
+        this.ui.showMessage('Apenas o admin pode reiniciar a partida.', 2, 'danger');
+        return;
+      }
+      this.network.roomState = 'lobby';
+      for (const player of this.network.players.values()) player.ready = true;
+      this.network.startMatch();
+      return;
+    }
+    this.newGame();
+  }
+
+  newNetworkMatch(spawn, isHost) {
+    this.sfx.init();
+    this.enemies.clear();
+    this.network.enemyReplicas.clear();
+    this.effects.clear();
+    this.player.reset();
+    this.player.pos.copy(new THREE.Vector3(...spawn));
+    this.player.updateCamera();
+    this.weapons.reset();
+    this.waves.reset();
+    this.score = 0;
+    this.kills = { robot: 0, drone: 0, head: 0 };
+    this.camera.fov = 75;
+    this.camera.updateProjectionMatrix();
+    this.ui.clearMessages();
+    this.ui.show(null);
+    this.state = 'playing';
+    const spawnMap = isHost ? this.network.spawnMap() : null;
+    if (isHost) {
+      for (const entry of this.network.players.values()) entry.score = 0;
+      this.network.applyRespawn(spawnMap);
+      this.waves.start(1);
+    } else {
+      this.waves.wave = 1;
+      this.waves.total = 0;
+      this.waves.active = false;
+      this.waves.queue = [];
+    }
+    this.enterGameMode();
+    this.input.requestLock();
+    this.ui.setLockHint(!this.input.locked);
+    this.lastT = performance.now();
+  }
+
+  startCoopClient(message) {
+    const spawn = message.spawns?.[this.network.localId] || [this.world.playerSpawn.x, this.world.playerSpawn.y, this.world.playerSpawn.z];
+    this.newNetworkMatch(spawn, false);
+  }
+
+  openLobby() {
+    this.state = 'lobby';
+    document.getElementById('mp-error').textContent = '';
+    this.ui.show('lobby');
+    this.updateLobbyUI();
+  }
+
+  updateLobbyUI() {
+    if (!this.network?.active) return;
+    const $ = (id) => document.getElementById(id);
+    const host = this.network.isHost;
+    $('lobby-heading').textContent = host ? 'SALA CRIADA' : 'ENTRANDO NA SALA';
+    $('lobby-code').textContent = this.network.roomCode || '------';
+    const invite = `${location.origin}${location.pathname}?sala=${this.network.roomCode}`;
+    $('lobby-invite').href = invite;
+    $('lobby-invite').textContent = invite;
+    $('lobby-status').textContent = host
+      ? 'Compartilhe o código. A partida começa quando todos estiverem prontos.'
+      : 'Marque Pronto quando estiver preparado para jogar.';
+    $('btn-lobby-ready').classList.toggle('hidden', host);
+    $('btn-lobby-start').classList.toggle('hidden', !host);
+    const local = this.network.players.get(this.network.localId);
+    $('btn-lobby-ready').textContent = local?.ready ? 'Pronto ✓' : 'Pronto';
+    const start = $('btn-lobby-start');
+    const everyoneReady = Array.from(this.network.players.values()).every((p) => p.id === this.network.localId || p.ready);
+    start.disabled = !everyoneReady || this.network.players.size < 2;
+    start.title = start.disabled ? 'Aguarde pelo menos um jogador e a confirmação de todos.' : '';
+    const list = $('lobby-players');
+    list.replaceChildren();
+    for (const player of this.network.players.values()) {
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = `${player.name}${player.id === this.network.localId ? ' (admin)' : ''}`;
+      const status = document.createElement('span');
+      status.className = player.ready ? 'player-ready' : 'player-waiting';
+      status.textContent = player.ready ? 'PRONTO' : 'AGUARDANDO';
+      row.append(name, status);
+      if (host && player.id !== this.network.localId) {
+        const kick = document.createElement('button');
+        kick.className = 'btn btn-kick';
+        kick.type = 'button';
+        kick.textContent = 'Remover';
+        kick.addEventListener('click', () => this.network.kickPlayer(player.id));
+        row.append(kick);
+      }
+      list.append(row);
+    }
+  }
+
+  setNetworkError(message, inLobby = false) {
+    const target = document.getElementById(inLobby ? 'lobby-error' : 'mp-error');
+    if (target) target.textContent = String(message || '');
+  }
+
+  setLobbyError(message) { this.setNetworkError(message, true); }
+
+  onAdminLeftRoom() {
+    this.network.disconnect(true);
+    this.toMenu();
+    this.setNetworkError('O admin encerrou a sala', false);
+  }
+
+  onAllPlayersDead(broadcast = false) {
+    if (this.state === 'gameover') return;
+    if (broadcast && this.network.isHost) this.network.broadcast({ type: 'gameover' });
+    this.state = 'gameover';
+    this.weapons.cancelMelee();
+    this.weapons.setTrigger(false);
+    this.saveBest();
+    this.ui.showMessage('Toda a equipe foi derrotada', 2, 'danger');
+    this.sfx.defeat();
+    this.input.exitLock();
+    this.exitGameMode();
+    setTimeout(() => {
+      if (this.state !== 'gameover') return;
+      this.ui.el.goStats.innerHTML = this.ui.statsHtml();
+      this.ui.show('gameover');
+    }, 1000);
+  }
+
+  getPlayers() {
+    return [this.player, ...(this.network?.active ? this.network.remotePlayers.values() : [])];
+  }
+
+  getNearestLivingPlayer(position) {
+    let closest = null, best = Infinity;
+    for (const player of this.getPlayers()) {
+      if (!player.alive) continue;
+      const dx = player.pos.x - position.x, dz = player.pos.z - position.z;
+      const distance = dx * dx + dz * dz;
+      if (distance < best) { best = distance; closest = player; }
+    }
+    return closest;
+  }
+
+  updateSpectatorCamera(dt) {
+    const target = this.network?.getLivingPlayers().find((player) => player !== this.player);
+    if (!target) return;
+    const position = target.eyePos.clone();
+    position.y += 0.05;
+    this.camera.position.lerp(position, 1 - Math.exp(-dt * 8));
+    this.camera.rotation.set(target.pitch || 0, target.yaw || 0, 0);
   }
 
   pause() {
@@ -207,6 +423,7 @@ export class Game {
   }
 
   toMenu() {
+    if (this.network.active) this.network.leaveRoom();
     this.state = 'menu';
     this.weapons.cancelMelee();
     this.enemies.clear();
@@ -224,6 +441,13 @@ export class Game {
   }
 
   onPlayerDeath() {
+    if (this.network.active) {
+      this.weapons.cancelMelee();
+      this.weapons.setTrigger(false);
+      this.ui.showMessage('Você caiu — será reanimado na próxima onda', 3, 'danger');
+      if (this.network.isHost) this.network.checkPartyWipe();
+      return;
+    }
     this.state = 'gameover';
     this.weapons.cancelMelee();
     this.weapons.setTrigger(false);
@@ -240,7 +464,19 @@ export class Game {
     }, 1400);
   }
 
+  pauseFromNetwork(paused) {
+    if (paused && this.state === 'playing') {
+      this.state = 'paused';
+      this.ui.show('pause');
+    } else if (!paused && this.state === 'paused') {
+      this.state = 'playing';
+      this.ui.show(null);
+      this.input.requestLock();
+    }
+  }
+
   onVictory() {
+    if (this.network.isHost) this.network.broadcast({ type: 'victory' });
     this.state = 'victory';
     this.weapons.cancelMelee();
     this.weapons.setTrigger(false);
@@ -283,7 +519,9 @@ export class Game {
   onEnemyKilled(e, head) {
     this.kills[e.kind]++;
     if (head) this.kills.head++;
-    this.addScore(SCORE[e.kind] + (head ? SCORE.head : 0));
+    const points = SCORE[e.kind] + (head ? SCORE.head : 0);
+    if (this.network.active) this.network.awardKill(this.network.damageOwnerId || this.network.localId, points);
+    else this.addScore(points);
     this.enemies.dropPickup(e.pos);
   }
 
@@ -310,16 +548,28 @@ export class Game {
 
     // se o mouse foi solto sem pausar (ex.: navegador recusou a captura), congela a ação
     const frozen = this.state === 'playing' && this.input.everLocked && !this.input.locked;
-    if (this.state === 'playing' && !frozen) {
-      this.player.update(dt);
-      this.weapons.update(dt);
-      this.enemies.update(dt);
-      this.waves.update(dt);
+    if (this.state === 'playing') {
+      if (!frozen) {
+        if (this.player.alive) this.player.update(dt);
+        else this.updateSpectatorCamera(dt);
+        if (this.player.alive) this.weapons.update(dt);
+      }
+      if ((!this.network.active && !frozen) || this.network.isHost) {
+        this.enemies.update(dt);
+        this.waves.update(dt);
+      }
+      if (this.network.active) this.network.update(dt);
+      if (!frozen || this.network.active) {
+        this.effects.update(dt);
+        this.ui.update(dt);
+      }
+    } else if (this.state === 'paused') {
+      if (this.network.active) this.network.update(dt);
       this.effects.update(dt);
       this.ui.update(dt);
     } else if (this.state === 'gameover' || this.state === 'victory') {
       // o mundo continua animando ao fundo
-      this.enemies.update(dt);
+      if (!this.network.active || this.network.isHost) this.enemies.update(dt);
       this.effects.update(dt);
       this.ui.update(dt);
       if (this.state === 'gameover') {
@@ -343,7 +593,7 @@ export class Game {
     const r = this.renderer;
     r.clear();
     r.render(this.scene, this.camera);
-    if (this.state === 'playing' || this.state === 'paused') {
+    if ((this.state === 'playing' || this.state === 'paused') && this.player.alive) {
       r.clearDepth();
       r.render(this.viewScene, this.viewCamera);
     }

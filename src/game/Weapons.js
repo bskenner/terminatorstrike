@@ -278,6 +278,10 @@ export class WeaponSystem {
   resolveMeleeHit() {
     const g = this.game, player = g.player, origin = player.eyePos;
     g.camera.getWorldDirection(this._fwd);
+    if (g.network?.isClient) {
+      g.network.sendMelee(this._fwd);
+      return;
+    }
     let hit = false;
     for (const enemy of g.enemies.list) {
       if (!enemy.alive || (enemy.kind === 'drone' && enemy.pos.y > 4.3)) continue;
@@ -294,6 +298,7 @@ export class WeaponSystem {
     }
     if (hit) g.ui.hitmarker(false);
     g.enemies.alertAll();
+    g.network?.sendMelee(this._fwd);
   }
 
   startReload() {
@@ -439,23 +444,28 @@ export class WeaponSystem {
       .addScaledVector(this._right, 0.2 * hip).addScaledVector(this._up, -0.17 * hip - 0.05);
 
     let anyHit = false, head = false;
+    const networkDirections = [], networkPaths = [];
     for (let p = 0; p < d.pellets; p++) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       this._dir.copy(this._fwd)
         .addScaledVector(this._right, Math.cos(a) * r)
         .addScaledVector(this._up, Math.sin(a) * r)
         .normalize();
+      if (g.network?.isClient) networkDirections.push(this._dir.clone());
       const hit = g.raycastShot(this._o, this._dir, d.range);
       const end = hit ? hit.point : this._o.clone().addScaledVector(this._dir, d.range);
+      networkPaths.push({ from: this._muz.clone(), to: end.clone() });
       if (p < 3 || Math.random() < 0.4) g.effects.tracer(this._muz, end, d.id === 'shotgun' ? 0xffcf80 : 0xffe0a0);
       if (!hit) continue;
       if (hit.type === 'enemy') {
-        const fall = 1 - d.falloff * Math.min(1, hit.dist / d.range);
-        const dmg = d.damage * fall * (hit.head ? 2.2 : 1);
-        hit.enemy.damage(dmg, hit.point, this._dir, hit.head);
-        g.effects.sparkBurst(hit.point, 6, this._dir.clone().negate());
-        anyHit = true;
-        if (hit.head) head = true;
+        if (!g.network?.isClient) {
+          const fall = 1 - d.falloff * Math.min(1, hit.dist / d.range);
+          const dmg = d.damage * fall * (hit.head ? 2.2 : 1);
+          hit.enemy.damage(dmg, hit.point, this._dir, hit.head);
+          g.effects.sparkBurst(hit.point, 6, this._dir.clone().negate());
+          anyHit = true;
+          if (hit.head) head = true;
+        }
       } else {
         g.effects.hole(hit.point, hit.normal);
         g.effects.dustBurst(hit.point, hit.normal, 5);
@@ -463,6 +473,8 @@ export class WeaponSystem {
         if (p === 0) g.sfx.dirtImpact(hit.point);
       }
     }
+    if (g.network?.isClient) g.network.sendShot(d.id, networkDirections);
+    else if (g.network?.isHost) g.network.relayShot(d.id, networkPaths);
     if (anyHit) { this.hits++; g.ui.hitmarker(head); g.sfx.hit(head); }
 
     // recuo

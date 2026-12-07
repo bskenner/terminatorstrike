@@ -8,13 +8,14 @@ export class UI {
   constructor(game) {
     this.game = game;
     this.el = {
-      hud: $('hud'), menu: $('menu'), pause: $('pause'), gameover: $('gameover'), victory: $('victory'),
+      hud: $('hud'), menu: $('menu'), lobby: $('lobby'), pause: $('pause'), gameover: $('gameover'), victory: $('victory'),
       wave: $('wave-num'), waveTotal: $('wave-total'), enemies: $('enemies-left'), score: $('score'),
       health: $('health-num'), healthBar: $('health-bar'), healthPanel: $('health-panel'),
       weapon: $('weapon-name'), ammo: $('ammo'), mag: $('ammo-mag'), res: $('ammo-res'), slots: $('slots'),
       reloadWrap: $('reload-wrap'), reloadBar: $('reload-bar'),
       msg: $('message'), sub: $('submessage'), cross: $('crosshair'), hit: $('hitmarker'), vig: $('vignette'),
       radar: $('radar'), lockHint: $('lock-hint'), pauseMsg: $('pause-msg'),
+      coopRoster: $('coop-roster'), coopRosterItems: $('coop-roster-items'),
       goStats: $('go-stats'), vicStats: $('vic-stats'), best: $('best'), deviceNote: $('device-note'),
     };
     this.el.waveTotal.textContent = `/${TOTAL_WAVES}`;
@@ -41,8 +42,8 @@ export class UI {
   }
 
   show(name) {
-    for (const k of ['menu', 'pause', 'gameover', 'victory']) this.el[k].classList.toggle('hidden', k !== name);
-    this.el.hud.classList.toggle('hidden', name === 'menu');
+    for (const k of ['menu', 'lobby', 'pause', 'gameover', 'victory']) this.el[k].classList.toggle('hidden', k !== name);
+    this.el.hud.classList.toggle('hidden', name === 'menu' || name === 'lobby');
   }
 
   set(key, el, value) {
@@ -99,6 +100,42 @@ export class UI {
     else this.el.vig.style.opacity = 0;
 
     this.drawRadar(dt);
+    this.renderCoopRoster(g.network);
+  }
+
+  renderCoopRoster(network) {
+    const visible = Boolean(network?.active && network.inMatch);
+    this.el.coopRoster.classList.toggle('hidden', !visible);
+    if (!visible) return;
+    const players = Array.from(network.players.values());
+    const htmlKey = players.map((entry) => {
+      const local = entry.id === network.localId;
+      const player = local ? this.game.player : network.remotePlayers.get(entry.id);
+      const health = local ? this.game.player.health : (player?.health ?? entry.health ?? 0);
+      const alive = local ? this.game.player.alive : (player?.alive ?? entry.alive);
+      const score = local && network.isHost ? this.game.score : (entry.score ?? player?.score ?? 0);
+      return `${entry.id}|${entry.name}|${Math.ceil(health)}|${alive}|${score}`;
+    }).join(';');
+    if (this.cache.coopRoster === htmlKey) return;
+    this.cache.coopRoster = htmlKey;
+    this.el.coopRosterItems.replaceChildren();
+    for (const entry of players) {
+      const local = entry.id === network.localId;
+      const player = local ? this.game.player : network.remotePlayers.get(entry.id);
+      const health = local ? this.game.player.health : (player?.health ?? entry.health ?? 0);
+      const alive = local ? this.game.player.alive : (player?.alive ?? entry.alive);
+      const score = local && network.isHost ? this.game.score : (entry.score ?? player?.score ?? 0);
+      const row = document.createElement('div');
+      row.className = `coop-player${alive ? '' : ' dead'}`;
+      const name = document.createElement('span');
+      name.className = 'coop-player-name';
+      name.textContent = `${entry.name}${local ? ' (você)' : ''}`;
+      const stats = document.createElement('span');
+      stats.className = 'coop-player-stats';
+      stats.textContent = `${alive ? `${Math.ceil(health)} HP` : 'DERROTADO'} · ${Math.round(score)} pts`;
+      row.append(name, stats);
+      this.el.coopRosterItems.append(row);
+    }
   }
 
   showMessage(text, dur = 2, cls = '') {

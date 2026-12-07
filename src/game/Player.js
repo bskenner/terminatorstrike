@@ -36,6 +36,12 @@ export class Player {
     this.crouched = false;
   }
 
+  respawn(position = this.game.world.playerSpawn) {
+    this.reset();
+    this.pos.copy(position);
+    this.updateCamera();
+  }
+
   get eyePos() {
     return this._eye || (this._eye = new THREE.Vector3());
   }

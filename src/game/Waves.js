@@ -14,10 +14,12 @@ export class WaveManager {
     this.intermission = 0;
     this.active = false;
     this.lastCountdown = -1;
+    this.syncedRemaining = 0;
   }
 
   start(n) {
     const g = this.game;
+    if (n > 1) g.network?.respawnForWave();
     this.wave = n;
     const robots = 2 + Math.floor(n * 1.5);
     const drones = n >= 2 ? 1 + Math.floor((n - 2) * 0.9) : 0;
@@ -36,6 +38,7 @@ export class WaveManager {
   }
 
   get remaining() {
+    if (this.game.network?.isClient && this.game.network.inMatch) return this.syncedRemaining;
     return this.queue.length + this.game.enemies.aliveCount;
   }
 
@@ -62,7 +65,7 @@ export class WaveManager {
   }
 
   pickSpawn() {
-    const g = this.game, p = g.player.pos;
+    const g = this.game, p = (g.getNearestLivingPlayer(g.player.pos) || g.player).pos;
     const pts = g.world.spawnPoints.filter((s) => s.distanceTo(p) > 28);
     const list = pts.length ? pts : g.world.spawnPoints;
     const s = list[Math.floor(Math.random() * list.length)].clone();
@@ -82,6 +85,7 @@ export class WaveManager {
     }
     g.weapons.refill();
     g.player.heal(25);
+    for (const remote of g.network?.remotePlayers.values() || []) remote.heal(25);
     g.ui.showMessage('Onda concluída', 3, 'ok');
     g.ui.showSub(`Bônus +${bonus} · munição reabastecida · +25 de vida`, 3);
     g.sfx.waveClear();

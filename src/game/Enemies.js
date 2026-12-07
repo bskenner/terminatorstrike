@@ -182,7 +182,7 @@ export class Robot extends Enemy {
   }
 
   update(dt) {
-    const g = this.game, p = g.player;
+    const g = this.game, p = g.getNearestLivingPlayer(this.pos) || g.player;
     if (this.dead) {
       this.tickFlash(dt);
       this.deadT += dt;
@@ -276,7 +276,7 @@ export class Robot extends Enemy {
   }
 
   shoot() {
-    const g = this.game, p = g.player;
+    const g = this.game, p = g.getNearestLivingPlayer(this.pos) || g.player;
     this.muzzle.getWorldPosition(_v);
     const target = _t.set(p.pos.x, p.pos.y + p.eye, p.pos.z);
     const dist = _v.distanceTo(target);
@@ -368,7 +368,7 @@ export class Drone extends Enemy {
   }
 
   update(dt) {
-    const g = this.game, p = g.player;
+    const g = this.game, p = g.getNearestLivingPlayer(this.pos) || g.player;
     this.t += dt;
     if (this.dead) {
       this.tickFlash(dt);
@@ -489,6 +489,7 @@ export class EnemyManager {
 
   spawn(kind, pos, wave) {
     const e = kind === 'drone' ? new Drone(this.game, pos, wave) : new Robot(this.game, pos, wave);
+    e.netId = this.game.network?.nextEntityId?.() ?? this.list.length + 1;
     this.list.push(e);
     this.game.effects.energyBurst(_v.set(pos.x, 1, pos.z), 20, 0xff5030);
     return e;
@@ -524,7 +525,7 @@ export class EnemyManager {
   }
 
   update(dt) {
-    const g = this.game, p = g.player, w = g.world;
+    const g = this.game, p = g.getNearestLivingPlayer(g.player.pos) || g.player, w = g.world;
     this.flowT -= dt;
     if (this.flowT <= 0) {
       this.flowT = 0.4;
@@ -550,7 +551,6 @@ export class EnemyManager {
       }
     }
     // projéteis inimigos
-    const pe = p.pos;
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
@@ -559,14 +559,19 @@ export class EnemyManager {
       const np = b.mesh.position;
       let done = b.life <= 0;
       // acerto no jogador: distância do segmento ao "eixo" do jogador
-      if (!done && p.alive) {
-        const cy = Math.max(pe.y + 0.25, Math.min(pe.y + p.height - 0.08, np.y));
-        const ddx = np.x - pe.x, ddy = np.y - cy, ddz = np.z - pe.z;
-        const mx = (prev.x + np.x) / 2 - pe.x, mz = (prev.z + np.z) / 2 - pe.z;
-        if (ddx * ddx + ddy * ddy + ddz * ddz < 0.36 || (mx * mx + mz * mz < 0.3 && Math.abs(ddy) < Math.min(0.6, p.height * 0.5))) {
-          p.damage(b.dmg, b.from);
-          g.effects.energyBurst(np, 10, 0xff6040);
-          done = true;
+      if (!done) {
+        for (const target of g.getPlayers()) {
+          if (!target.alive) continue;
+          const pe = target.pos;
+          const cy = Math.max(pe.y + 0.25, Math.min(pe.y + target.height - 0.08, np.y));
+          const ddx = np.x - pe.x, ddy = np.y - cy, ddz = np.z - pe.z;
+          const mx = (prev.x + np.x) / 2 - pe.x, mz = (prev.z + np.z) / 2 - pe.z;
+          if (ddx * ddx + ddy * ddy + ddz * ddz < 0.36 || (mx * mx + mz * mz < 0.3 && Math.abs(ddy) < Math.min(0.6, target.height * 0.5))) {
+            target.damage(b.dmg, b.from);
+            g.effects.energyBurst(np, 10, 0xff6040);
+            done = true;
+            break;
+          }
         }
       }
       if (!done) {
@@ -617,17 +622,30 @@ export class EnemyManager {
   }
 
   updatePickups(dt) {
-    const g = this.game, p = g.player;
+    const g = this.game;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const k = this.pickups[i];
       k.t += dt; k.life -= dt;
       k.grp.rotation.y += dt * 2;
       k.grp.position.y = 0.55 + Math.sin(k.t * 3) * 0.1;
-      const d = Math.hypot(k.grp.position.x - p.pos.x, k.grp.position.z - p.pos.z);
       let take = false;
-      if (d < 1.4 && p.alive && Math.abs(p.pos.y - 0) < 1.6) {
-        if (k.type === 'health' && p.health < p.maxHealth) { p.heal(30); g.ui.showMessage('+30 de vida', 1.2, 'ok'); take = true; }
-        if (k.type === 'ammo') { g.weapons.addAmmoAll(1); g.ui.showMessage('+ munição', 1.2, ''); take = true; }
+      for (const player of g.getPlayers()) {
+        const d = Math.hypot(k.grp.position.x - player.pos.x, k.grp.position.z - player.pos.z);
+        if (d >= 1.4 || !player.alive || Math.abs(player.pos.y) >= 1.6) continue;
+        if (k.type === 'health' && player.health < player.maxHealth) {
+          player.heal?.(30);
+          if (player === g.player) g.ui.showMessage('+30 de vida', 1.2, 'ok');
+          else g.network?.sendPickup(player.id, 'health');
+          take = true;
+          break;
+        }
+        if (k.type === 'ammo') {
+          if (player === g.player) g.weapons.addAmmoAll(1);
+          else g.network?.sendPickup(player.id, 'ammo');
+          if (player === g.player) g.ui.showMessage('+ munição', 1.2, '');
+          take = true;
+          break;
+        }
       }
       if (take) g.sfx.pickup();
       if (take || k.life <= 0) {

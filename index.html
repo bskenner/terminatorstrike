@@ -35,6 +35,10 @@
       </div>
 
       <canvas id="radar" width="160" height="160"></canvas>
+      <div id="coop-roster" class="panel hidden">
+        <div class="label">JOGADORES</div>
+        <div id="coop-roster-items"></div>
+      </div>
 
       <div id="health-panel" class="panel">
         <div class="label">VIDA</div>
@@ -71,6 +75,21 @@
           <b>10 ondas</b> de robôs de combate e drones armados. Use a cobertura,
           administre a munição e não deixe a linha cair.
         </p>
+        <div class="mp-entry">
+          <label>Apelido
+            <input id="mp-nickname" type="text" maxlength="18" autocomplete="nickname" placeholder="Seu apelido" />
+          </label>
+          <label>Código da sala
+            <input id="mp-room-code" type="text" maxlength="6" autocomplete="off" placeholder="ABC123" />
+          </label>
+          <div class="mp-buttons">
+            <button id="btn-single" class="btn primary">Um jogador</button>
+            <button id="btn-create-room" class="btn">Criar sala</button>
+            <button id="btn-join-room" class="btn">Entrar na sala</button>
+          </div>
+          <div id="mp-error" class="mp-error" role="status"></div>
+          <div class="note warn">Conexão direta entre jogadores; algumas redes podem bloquear.</div>
+        </div>
         <div class="grid2">
           <div>
             <h3>CONTROLES</h3>
@@ -106,13 +125,33 @@
             </label>
           </div>
         </div>
-        <button id="btn-play" class="btn primary">JOGAR</button>
         <div id="best" class="dim"></div>
         <div id="device-note" class="note">
           Feito para <b>computador com teclado e mouse</b>. No celular o jogo abre,
           mas ainda não tem controles de toque.
         </div>
         <div id="ctrl-warning" class="note warn">Use C para agachar se o Ctrl fechar a aba no seu navegador</div>
+      </div>
+    </div>
+
+    <!-- Lobby cooperativo -->
+    <div id="lobby" class="screen hidden">
+      <div class="card narrow">
+        <h2 id="lobby-heading">SALA COOPERATIVA</h2>
+        <p id="lobby-status" class="dim">Aguardando jogadores...</p>
+        <div id="lobby-code-wrap" class="lobby-code-wrap">
+          <span>CÓDIGO DA SALA</span>
+          <strong id="lobby-code">------</strong>
+          <button id="btn-copy-room" class="btn">Copiar código</button>
+          <button id="btn-copy-invite" class="btn">Copiar link de convite</button>
+          <a id="lobby-invite" class="invite-link" href="#">Link de convite</a>
+        </div>
+        <h3>JOGADORES (máx. 4)</h3>
+        <ul id="lobby-players" class="lobby-players"></ul>
+        <div id="lobby-error" class="mp-error" role="status"></div>
+        <button id="btn-lobby-ready" class="btn">Pronto</button>
+        <button id="btn-lobby-start" class="btn primary hidden">Liberar partida</button>
+        <button id="btn-lobby-back" class="btn">Voltar ao menu</button>
       </div>
     </div>
 

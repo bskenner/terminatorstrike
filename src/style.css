@@ -152,6 +152,47 @@ kbd {
 .btn:hover { background: rgba(111, 243, 214, .18); }
 .btn.primary { background: var(--amber); color: #0b1010; border-color: var(--amber); margin-top: 18px; font-size: 20px; }
 .btn.primary:hover { filter: brightness(1.1); }
+.mp-entry {
+  margin: 18px 0 14px; padding: 14px; border: 1px solid rgba(111, 243, 214, .22);
+  background: rgba(111, 243, 214, .035); text-align: left;
+}
+.mp-entry label { display: block; color: var(--cyan); font-size: 12px; letter-spacing: 1px; margin: 8px 0; }
+.mp-entry input {
+  display: block; width: 100%; margin-top: 5px; padding: 10px 12px; color: var(--text);
+  background: rgba(0, 0, 0, .35); border: 1px solid var(--line); font: 15px var(--mono);
+}
+.mp-entry input:focus { outline: 2px solid var(--amber); outline-offset: 1px; }
+.mp-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.mp-buttons .btn { margin: 0; padding: 11px 6px; font-size: 13px; letter-spacing: 1px; }
+.mp-buttons .btn.primary { margin: 0; font-size: 15px; }
+.mp-error { min-height: 20px; color: var(--red); font-size: 13px; margin-top: 8px; text-align: center; }
+.lobby-code-wrap { margin: 18px 0; padding: 14px; border: 1px solid var(--line); background: rgba(0, 0, 0, .22); }
+.lobby-code-wrap span { display: block; color: var(--dim); font-size: 11px; letter-spacing: 2px; }
+.lobby-code-wrap strong { display: block; color: var(--amber); font: 900 32px var(--mono); letter-spacing: 5px; margin: 8px 0; }
+.invite-link { display: block; color: var(--cyan); font-size: 12px; margin-top: 12px; overflow-wrap: anywhere; }
+.lobby-players { text-align: left; margin: 8px 0 14px; }
+.lobby-players li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px;
+  margin: 5px 0; border: 1px solid rgba(111, 243, 214, .16); background: rgba(111, 243, 214, .035);
+  color: var(--text); font-size: 13px;
+}
+.lobby-players .player-ready { color: var(--green); font: 12px var(--mono); }
+.lobby-players .player-waiting { color: var(--dim); font: 12px var(--mono); }
+.lobby-players .btn-kick { width: auto; margin: 0; padding: 5px 8px; font-size: 11px; letter-spacing: 1px; color: var(--red); }
+#coop-roster {
+  position: absolute; z-index: 3; top: 174px; right: 14px; width: min(250px, 34vw);
+  padding: 10px 12px; background: rgba(5, 12, 12, .78); border: 1px solid rgba(111, 243, 214, .3);
+  backdrop-filter: blur(4px); font-size: 12px; pointer-events: none;
+}
+#coop-roster .label { color: var(--cyan); font-size: 10px; letter-spacing: 2px; margin-bottom: 6px; }
+.coop-player { display: flex; justify-content: space-between; gap: 10px; line-height: 1.6; }
+.coop-player.dead { opacity: .55; }
+.coop-player-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.coop-player-stats { color: var(--amber); white-space: nowrap; font-family: var(--mono); }
+@media (max-width: 640px) {
+  .mp-buttons { grid-template-columns: 1fr; }
+  #coop-roster { top: 162px; right: 8px; width: 155px; padding: 7px 8px; font-size: 10px; }
+}
 #best { text-align: center; margin-top: 8px; font-size: 13px; }
 .note { margin-top: 12px; font-size: 13px; color: var(--dim); text-align: center; border-top: 1px solid var(--line); padding-top: 10px; }
 .note.warn { color: var(--amber); }

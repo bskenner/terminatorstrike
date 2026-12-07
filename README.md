@@ -1,6 +1,7 @@
 # Terminator Strike — Operação Linha de Trincheira
 
-Jogo de tiro em primeira pessoa (FPS) 3D para navegador, para um jogador, inspirado na
+Jogo de tiro em primeira pessoa (FPS) 3D para navegador, com modo solo e cooperativo,
+inspirado na
 jogabilidade clássica dos FPS táticos dos anos 2000 (como Counter-Strike 1.6), mas com
 **cenário, nomes, modelos, sons e identidade visual 100% originais**. Nenhum mapa,
 personagem, marca, arquivo ou recurso do Counter-Strike foi usado.
@@ -12,8 +13,8 @@ e **drones armados**. A cada onda os inimigos ficam mais numerosos, resistentes 
 - Todos os modelos 3D são formas simples montadas por código.
 - Todas as texturas são desenhadas por código (canvas) e todos os sons são sintetizados
   em tempo real com WebAudio. **Não há arquivos de imagem ou áudio externos.**
-- Não usa servidor pago, banco de dados, API externa nem chave secreta. Depois de
-  carregado, o jogo roda inteiro no navegador.
+- Não exige servidor pago, banco de dados ou chave secreta. O modo cooperativo usa
+  PeerJS para sinalização pública e conexão direta WebRTC entre os jogadores.
 
 ## Como jogar
 
@@ -31,9 +32,28 @@ e **drones armados**. A cada onda os inimigos ficam mais numerosos, resistentes 
 | Golpe rápido com qualquer arma | `V` (golpe em arco; volta à arma anterior) |
 | Pausar | `Esc` (ou `P`) |
 
-Clique em **JOGAR** na tela inicial. O jogo tenta ativar tela cheia, bloquear atalhos
+Clique em **Um jogador** na tela inicial para iniciar uma partida solo. O jogo tenta ativar tela cheia, bloquear atalhos
 do navegador e capturar o mouse. Para soltar o mouse, aperte `Esc` (o jogo pausa).
 Se `Ctrl` fechar a aba no seu navegador, use `C` para agachar.
+
+### Cooperativo online
+
+1. Digite um apelido e clique em **Criar sala**. O admin recebe um código de seis
+   caracteres e um link de convite que pode compartilhar.
+2. Os outros jogadores digitam o apelido e o código, depois clicam em **Entrar na sala**.
+   O link `?sala=ABC123` preenche o código automaticamente.
+3. Cada pessoa marca **Pronto** no lobby. O admin pode remover jogadores e libera a
+   partida em **Liberar partida** quando todos estiverem prontos.
+4. A sala aceita até quatro jogadores, contando o admin. O admin simula inimigos,
+   ondas, dano e pontuação; os demais recebem o estado da partida em atualizações
+   frequentes e veem os colegas no cenário.
+
+O jogo usa o servidor público padrão do PeerJS para descobrir os pares e o STUN público
+`stun:stun.l.google.com:19302` para tentar abrir a conexão direta. Não há servidor de
+jogo pago nem segredo para configurar. A conexão de jogo é entre os navegadores e
+**algumas redes, firewalls ou configurações de NAT podem bloqueá-la**. O admin precisa
+manter a página aberta durante a partida; se ele sair, a sala termina. Não há servidor
+TURN de retransmissão.
 
 **Recomendado para computador com teclado e mouse.** No celular o jogo abre, mas
 ainda não tem controles de toque (a tela inicial avisa isso).
@@ -98,7 +118,8 @@ Abra `http://localhost:5000` no navegador.
 Outros comandos:
 
 - `npm run build` gera a versão final na pasta `dist/` (arquivos estáticos que podem
-  ser hospedados em qualquer servidor de páginas estáticas).
+  ser hospedados em qualquer servidor de páginas estáticas). O modo cooperativo ainda
+  depende do serviço público de sinalização do PeerJS.
 - `npm run preview` serve a pasta `dist/` em `http://localhost:5000`.
 
 ## Estrutura do projeto
@@ -118,6 +139,8 @@ src/game/Audio.js     sons sintetizados com WebAudio
 src/game/UI.js        HUD, radar, mensagens e estatísticas
 src/game/Input.js     teclado, mouse e captura do ponteiro
 src/game/textures.js  texturas geradas por código
+src/game/Network.js   salas P2P, lobby e sincronização cooperativa
+src/game/NetworkAvatar.js soldados remotos e identificação visual
 ```
 
 ## Limitações conhecidas
@@ -126,7 +149,9 @@ src/game/textures.js  texturas geradas por código
 - A captura do mouse pode falhar dentro do painel de prévia do Replit; abra o jogo em
   uma aba própria. Se o navegador recusar a captura ao voltar da pausa, aparece o aviso
   “Clique na tela para capturar o mouse” e a ação fica congelada até você clicar.
-- Não há granadas, multijogador nem salvamento da partida no meio de uma onda.
+- Não há granadas nem salvamento da partida no meio de uma onda.
+- O cooperativo precisa de internet para a sinalização PeerJS; algumas redes podem
+  impedir a conexão direta e não há retransmissão TURN.
 - Os gráficos são propositalmente simples (formas geométricas) para rodar leve no
   navegador. Em computadores sem placa de vídeo o desempenho pode cair.
 - Publicar o jogo como site no Replit (Deploy) pode exigir um plano pago, dependendo das
