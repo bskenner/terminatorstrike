@@ -23,9 +23,24 @@ export class WaveManager {
     this.wave = n;
     const robots = 2 + Math.floor(n * 1.5);
     const drones = n >= 2 ? 1 + Math.floor((n - 2) * 0.9) : 0;
+    const dogs = n >= 2 ? Math.min(8, 2 + Math.floor((n - 2) * 0.8)) : 0;
+    const sentries = n >= 4 ? Math.min(3, 1 + Math.floor((n - 4) / 3)) : 0;
     this.queue = [];
     for (let i = 0; i < robots; i++) this.queue.push('robot');
     for (let i = 0; i < drones; i++) this.queue.splice(Math.floor(Math.random() * (this.queue.length + 1)), 0, 'drone');
+    let dogsLeft = dogs;
+    while (dogsLeft > 0) {
+      let pack = dogsLeft <= 4 ? dogsLeft : 2 + Math.floor(Math.random() * 3);
+      if (dogsLeft - pack === 1) pack = dogsLeft - 2;
+      const group = Array(pack).fill('dog');
+      const at = Math.min(this.queue.length, 1 + Math.floor(Math.random() * Math.max(1, this.queue.length - 1)));
+      this.queue.splice(at, 0, ...group);
+      dogsLeft -= pack;
+    }
+    for (let i = 0; i < sentries; i++) {
+      const at = Math.min(this.queue.length, 2 + Math.floor(Math.random() * Math.max(1, this.queue.length - 1)));
+      this.queue.splice(at, 0, 'sentry');
+    }
     // a primeira onda começa sempre com um robô
     if (this.queue[0] === 'drone') { const k = this.queue.indexOf('robot'); [this.queue[0], this.queue[k]] = [this.queue[k], this.queue[0]]; }
     this.total = this.queue.length;
@@ -33,7 +48,13 @@ export class WaveManager {
     this.spawnT = 1.5;
     this.active = true;
     g.ui.showMessage(`Onda ${n}`, 2.2, '');
-    g.ui.showSub(n === 1 ? 'Robôs se aproximando pelo norte' : drones ? `${robots} robôs e ${drones} drones` : `${robots} robôs`, 2.5);
+    const composition = [
+      `${robots} robôs`,
+      ...(drones ? [`${drones} drones`] : []),
+      ...(dogs ? [`${dogs} cães-robôs`] : []),
+      ...(sentries ? [`${sentries} sentinelas móveis`] : []),
+    ].join(' · ');
+    g.ui.showSub(n === 1 ? 'Robôs se aproximando pelo norte' : composition, 3.2);
     g.sfx.waveStart();
   }
 

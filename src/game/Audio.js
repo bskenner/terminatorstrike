@@ -304,6 +304,37 @@ export class Sfx {
     this.tone({ freq: 90, freqEnd: 40, dur: 0.15, gain: 0.6, dest: o });
   }
 
+  dogStep(pos) {
+    if (!this.ctx) return;
+    const o = this.out(pos, 0.34, 2600);
+    this.noiseHit({ dur: 0.055, type: 'bandpass', freq: 1750, freqEnd: 650, gain: 0.42, attack: 0.001, dest: o });
+    this.tone({ freq: 230, freqEnd: 105, dur: 0.075, type: 'triangle', gain: 0.3, attack: 0.002, dest: o });
+  }
+
+  dogGrowl(pos) {
+    if (!this.ctx) return;
+    const o = this.out(pos, 0.72, 1250);
+    this.tone({ freq: 185, freqEnd: 58, dur: 0.48, type: 'sawtooth', gain: 0.48, attack: 0.035, dest: o });
+    this.tone({ freq: 92, freqEnd: 38, dur: 0.42, type: 'triangle', gain: 0.38, attack: 0.02, dest: o });
+    this.noiseHit({ dur: 0.36, type: 'lowpass', freq: 720, freqEnd: 180, gain: 0.38, attack: 0.025, dest: o });
+  }
+
+  dogBite(pos) {
+    if (!this.ctx) return;
+    const o = this.out(pos, 0.78, 3400);
+    this.noiseHit({ dur: 0.09, type: 'bandpass', freq: 2100, freqEnd: 650, gain: 0.55, attack: 0.001, dest: o });
+    this.tone({ freq: 310, freqEnd: 95, dur: 0.14, type: 'square', gain: 0.26, dest: o });
+  }
+
+  sentryShot(pos) {
+    if (!this.ctx) return;
+    const o = this.out(pos, 0.82, 4400);
+    const pitch = 0.94 + Math.random() * 0.12;
+    this.noiseHit({ dur: 0.095, type: 'bandpass', freq: 3100 * pitch, freqEnd: 620, gain: 0.64, attack: 0.001, dest: o });
+    this.tone({ freq: 145 * pitch, freqEnd: 48, dur: 0.22, type: 'triangle', gain: 0.48, attack: 0.003, dest: o });
+    this.tone({ freq: 880 * pitch, freqEnd: 220, dur: 0.075, type: 'square', gain: 0.13, delay: 0.018, dest: o });
+  }
+
   hurt() {
     if (!this.ctx) return;
     this.tone({ freq: 220, freqEnd: 110, dur: 0.18, type: 'sawtooth', gain: 0.25 });

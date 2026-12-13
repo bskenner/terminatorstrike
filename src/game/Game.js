@@ -13,7 +13,7 @@ import { WaveManager } from './Waves.js';
 import { NetworkManager } from './Network.js';
 import * as TX from './textures.js';
 
-const SCORE = { robot: 100, drone: 150, head: 50 };
+const SCORE = { robot: 100, drone: 150, dog: 225, sentry: 400, head: 50 };
 
 export class Game {
   constructor(container) {
@@ -79,7 +79,7 @@ export class Game {
 
     this.state = 'menu';
     this.score = 0;
-    this.kills = { robot: 0, drone: 0, head: 0 };
+    this.kills = { robot: 0, drone: 0, dog: 0, sentry: 0, head: 0 };
     this.time = 0;
     this.lastT = performance.now();
     this.menuT = 0;
@@ -230,7 +230,7 @@ export class Game {
     this.weapons.reset();
     this.waves.reset();
     this.score = 0;
-    this.kills = { robot: 0, drone: 0, head: 0 };
+    this.kills = { robot: 0, drone: 0, dog: 0, sentry: 0, head: 0 };
     this.camera.fov = 75;
     this.camera.updateProjectionMatrix();
     this.ui.clearMessages();
@@ -268,7 +268,7 @@ export class Game {
     this.weapons.reset();
     this.waves.reset();
     this.score = 0;
-    this.kills = { robot: 0, drone: 0, head: 0 };
+    this.kills = { robot: 0, drone: 0, dog: 0, sentry: 0, head: 0 };
     this.camera.fov = 75;
     this.camera.updateProjectionMatrix();
     this.ui.clearMessages();

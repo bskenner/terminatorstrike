@@ -31,6 +31,13 @@ class HealthBar {
       this.group.quaternion.premultiply(_q.invert());
     }
   }
+  dispose() {
+    for (const object of this.group.children) {
+      object.geometry?.dispose();
+      if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+      else object.material?.dispose();
+    }
+  }
 }
 const _q = new THREE.Quaternion();
 
@@ -77,10 +84,16 @@ class Enemy {
   remove() {
     this.game.scene.remove(this.mesh);
     this.mesh.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh && !o.isLine) return;
       if (o.geometry) o.geometry.dispose();
       if (o.material && this.ownMats.includes(o.material)) o.material.dispose();
     });
+    this.bar?.dispose();
+    if (this.laserLine) {
+      this.game.scene.remove(this.laserLine);
+      this.laserLine.geometry.dispose();
+      this.laserLine.material.dispose();
+    }
   }
 
   tickFlash(dt) {
@@ -88,6 +101,31 @@ class Enemy {
       this.flashT -= dt;
       if (this.flashT <= 0) this.flashMaterials(false);
     }
+  }
+
+  networkAnimation() { return { yaw: this.mesh.rotation.y }; }
+
+  updateNetworkVisual(dt, animation = {}) {
+    if (Number.isFinite(animation.yaw)) this.mesh.rotation.y = animation.yaw;
+  }
+
+  syncDeath(state = {}) {
+    if (this.dead) return;
+    this.alive = false;
+    this.dead = true;
+    this.deadT = Math.max(0, Number(state.deadT) || 0);
+    if (this.bar) this.bar.group.visible = false;
+    this.visorMat?.color.setHex(0x221010);
+    this.eyeMat?.color.setHex(0x221010);
+    this.onNetworkDeath();
+  }
+
+  onNetworkDeath() {
+    const g = this.game;
+    const point = _v.set(this.pos.x, this.pos.y + 0.8, this.pos.z);
+    g.effects.sparkBurst(point, 18, null, 0xffc060);
+    g.effects.energyBurst(point, 12, 0x6ff3d6);
+    g.sfx.explode(this.pos);
   }
 }
 
@@ -294,6 +332,523 @@ export class Robot extends Enemy {
   }
 }
 
+export class RobotDog extends Enemy {
+  constructor(game, pos, wave) {
+    super(game, 'dog', pos, wave);
+    this.maxHp = this.hp = Math.round(48 * (1 + 0.08 * (wave - 1)));
+    this.speed = Math.min(8.2, 6.2 + wave * 0.12) * (0.92 + Math.random() * 0.16);
+    this.dmg = 11 + wave * 0.7;
+    this.radius = 0.43;
+    this.walkT = Math.random() * 10;
+    this.stepT = Math.random() * 0.2;
+    this.attackCooldown = 0.35 + Math.random() * 0.8;
+    this.lungeT = 0;
+    this.lungeDuration = 0.48;
+    this.attackHit = false;
+    this.lungeDir = new THREE.Vector3();
+    this.target = new THREE.Vector3();
+    this.build();
+  }
+
+  build() {
+    const g = this.mesh;
+    const armor = sharedMats.dark.clone();
+    armor.color.setHex(0x56616a);
+    armor.metalness = 0.65;
+    const plate = sharedMats.armor.clone();
+    plate.color.setHex(0x87918c);
+    const joint = sharedMats.dark.clone();
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2414 });
+    this.ownMats = [armor, plate, joint, this.eyeMat];
+    this.flashMats = [armor, plate, joint];
+    const add = (geo, mat, x, y, z, parent = this.rig) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = geo.type === 'DodecahedronGeometry' || geo.type === 'IcosahedronGeometry';
+      mesh.receiveShadow = false;
+      parent.add(mesh);
+      return mesh;
+    };
+    this.rig = new THREE.Group();
+    g.add(this.rig);
+    const body = add(new THREE.DodecahedronGeometry(0.58, 0), armor, 0, 0.78, 0);
+    body.scale.set(0.82, 0.66, 1.35);
+    add(new THREE.BoxGeometry(0.72, 0.24, 1.1), plate, 0, 1.02, 0.02);
+    for (const side of [-1, 1]) {
+      const shoulder = add(new THREE.DodecahedronGeometry(0.27, 0), plate, side * 0.36, 0.86, -0.38);
+      shoulder.scale.set(0.8, 0.85, 1.1);
+    }
+    this.head = new THREE.Group();
+    this.head.position.set(0, 0.88, -0.78);
+    this.rig.add(this.head);
+    const skull = add(new THREE.IcosahedronGeometry(0.32, 0), armor, 0, 0, -0.1, this.head);
+    skull.scale.set(0.9, 0.78, 1.3);
+    add(new THREE.BoxGeometry(0.32, 0.18, 0.44), plate, 0, -0.1, -0.35, this.head);
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.08, 0.07, 0.055), this.eyeMat, side * 0.17, 0.09, -0.37, this.head);
+    }
+    this.legs = [];
+    for (const side of [-1, 1]) {
+      for (const fore of [-1, 1]) {
+        const leg = new THREE.Group();
+        leg.position.set(side * 0.32, 0.68, fore * 0.53);
+        this.rig.add(leg);
+        add(new THREE.BoxGeometry(0.18, 0.32, 0.2), plate, 0, -0.12, 0, leg);
+        const lower = new THREE.Group();
+        lower.position.set(0, -0.26, 0);
+        leg.add(lower);
+        add(new THREE.BoxGeometry(0.17, 0.37, 0.28), joint, 0, -0.17, -0.04, lower);
+        this.legs.push({ leg, lower, phase: side === fore ? 0 : Math.PI });
+      }
+    }
+    this.tail = new THREE.Group();
+    this.tail.position.set(0, 0.93, 0.72);
+    this.rig.add(this.tail);
+    const tail = add(new THREE.BoxGeometry(0.13, 0.13, 0.65), joint, 0, 0, 0.3, this.tail);
+    tail.rotation.x = 0.55;
+    this.bar = new HealthBar(g, 1.65, 0.78);
+  }
+
+  hitTest(origin, direction, maxDist) {
+    this.mesh.updateMatrixWorld(true);
+    this.head.getWorldPosition(_v);
+    const body = raySphere(origin, direction, _v.set(this.pos.x, this.pos.y + 0.78, this.pos.z), 0.73);
+    const headCenter = this.head.getWorldPosition(_v2);
+    const head = raySphere(origin, direction, headCenter, 0.36);
+    let best = null;
+    if (body !== null && body < maxDist) best = { dist: body, head: false };
+    if (head !== null && head < maxDist && (!best || head < best.dist)) best = { dist: head, head: true };
+    return best;
+  }
+
+  networkAnimation() {
+    return { yaw: this.mesh.rotation.y, walkT: this.walkT, leap: this.lungeT > 0 ? this.lungeT / this.lungeDuration : 0, moving: this.vel.lengthSq() > 0.2 };
+  }
+
+  animate(walkT, leap = 0) {
+    const run = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / Math.max(1, this.speed));
+    for (const item of this.legs) {
+      const swing = Math.sin(walkT + item.phase) * 0.72 * run;
+      item.leg.rotation.x = swing * (leap > 0 ? 0.25 : 1);
+      item.lower.rotation.x = Math.max(0, -swing) * 0.65 + leap * 0.8;
+    }
+    this.rig.position.y = Math.abs(Math.sin(walkT * 2)) * 0.06 * run + leap * 0.5;
+    this.rig.rotation.x = -leap * 0.14;
+    this.tail.rotation.x = Math.sin(walkT * 1.4) * 0.17;
+    this.head.rotation.x = leap * -0.2;
+  }
+
+  updateNetworkVisual(dt, animation = {}) {
+    if (this.dead) {
+      this.rig.rotation.x = Math.min(1, this.deadT / 0.65);
+      this.rig.position.y = -Math.min(1, this.deadT / 0.65) * 0.35;
+      return;
+    }
+    const yaw = Number(animation.yaw);
+    if (Number.isFinite(yaw)) {
+      let d = yaw - this.mesh.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.mesh.rotation.y += d * Math.min(1, dt * 12);
+    }
+    this.walkT = Number(animation.walkT) || this.walkT;
+    this.animate(this.walkT, Number(animation.leap) || 0);
+    if (animation.moving) {
+      this.stepT -= dt;
+      if (this.stepT <= 0) {
+        this.stepT = 0.38;
+        this.game.sfx.dogStep(this.pos);
+      }
+    } else this.stepT = Math.min(this.stepT, 0.1);
+  }
+
+  onNetworkDeath() {
+    this.eyeMat.color.setHex(0x24100e);
+    this.game.effects.sparkBurst(_v.set(this.pos.x, 0.8, this.pos.z), 24, null, 0xffb64b);
+    this.game.effects.energyBurst(_v.set(this.pos.x, 0.8, this.pos.z), 15, 0x9be3d1);
+    this.game.sfx.explode(this.pos);
+  }
+
+  die() {
+    if (!this.alive) return;
+    this.alive = false;
+    this.dead = true;
+    this.deadT = 0;
+    this.eyeMat.color.setHex(0x24100e);
+    this.bar.group.visible = false;
+    this.game.effects.sparkBurst(_v.set(this.pos.x, 0.8, this.pos.z), 30, null, 0xffb64b);
+    this.game.effects.energyBurst(_v.set(this.pos.x, 0.8, this.pos.z), 20, 0x9be3d1);
+    this.game.effects.flash(_v.set(this.pos.x, 0.8, this.pos.z), 18, 0.13, 0xffb64b, 7);
+    this.game.sfx.explode(this.pos);
+    this.game.onEnemyKilled(this, false);
+  }
+
+  update(dt) {
+    const g = this.game;
+    if (this.dead) {
+      this.tickFlash(dt);
+      this.deadT += dt;
+      const f = Math.min(1, this.deadT / 0.65);
+      this.rig.rotation.x = f * 1.0;
+      this.rig.position.y = -f * 0.35;
+      if (this.deadT > 3) this.mesh.position.y -= dt * 0.5;
+      return this.deadT < 4.2;
+    }
+    this.tickFlash(dt);
+    const p = g.getNearestLivingPlayer(this.pos);
+    if (!p) return true;
+    const dx = p.pos.x - this.pos.x, dz = p.pos.z - this.pos.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const face = Math.atan2(-dx, -dz);
+    this.mesh.rotation.y += angleDelta(this.mesh.rotation.y, face) * Math.min(1, dt * 13);
+    this.attackCooldown -= dt;
+    let mx = 0, mz = 0;
+
+    if (this.lungeT > 0) {
+      const previous = this.lungeT;
+      this.lungeT = Math.max(0, this.lungeT - dt);
+      mx = this.lungeDir.x * 1.1;
+      mz = this.lungeDir.z * 1.1;
+      if (!this.attackHit && previous > this.lungeDuration * 0.55 && this.lungeT <= this.lungeDuration * 0.55) {
+        this.attackHit = true;
+        const pd = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
+        if (p.alive && pd < 2.45 && Math.abs(p.pos.y - this.pos.y) < 1.5) {
+          p.damage(this.dmg, this.pos);
+          g.effects.sparkBurst(_v.set(p.pos.x, p.pos.y + 0.65, p.pos.z), 10, null, 0xff7750);
+          g.sfx.dogBite(this.pos);
+          g.network?.broadcastEnemyEvent({ event: 'dog-bite', id: this.netId, pos: [p.pos.x, p.pos.y + 0.65, p.pos.z], source: [this.pos.x, this.pos.y, this.pos.z] });
+        }
+      }
+      if (this.lungeT === 0) this.attackCooldown = 1.05 + Math.random() * 0.45;
+    } else if (dist < 2.8 && this.attackCooldown <= 0 && p.alive) {
+      this.lungeT = this.lungeDuration;
+      this.lungeDir.set(dx / dist, 0, dz / dist);
+      this.attackHit = false;
+      g.sfx.dogGrowl(this.pos);
+      g.network?.broadcastEnemyEvent({ event: 'dog-growl', id: this.netId, pos: [this.pos.x, this.pos.y, this.pos.z] });
+    } else {
+      let tx = p.pos.x, tz = p.pos.z;
+      if (!g.world.gridLineWalkable(this.pos, p.pos, 0.3) && g.world.flowTargetFrom(this.pos, this.target)) {
+        tx = this.target.x;
+        tz = this.target.z;
+      }
+      const vx = tx - this.pos.x, vz = tz - this.pos.z, length = Math.hypot(vx, vz) || 1;
+      if (dist > 1.55) { mx = vx / length; mz = vz / length; }
+    }
+    this.vel.x += (mx * this.speed - this.vel.x) * Math.min(1, dt * 8);
+    this.vel.z += (mz * this.speed - this.vel.z) * Math.min(1, dt * 8);
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    g.world.resolveCircle(this.pos, this.radius, 0.03, 1.45);
+    const pdx = this.pos.x - p.pos.x, pdz = this.pos.z - p.pos.z, pd = Math.hypot(pdx, pdz);
+    const minD = this.radius + p.radius;
+    if (pd < minD && pd > 1e-4) {
+      this.pos.x += (pdx / pd) * (minD - pd);
+      this.pos.z += (pdz / pd) * (minD - pd);
+    }
+    const moving = Math.hypot(this.vel.x, this.vel.z);
+    this.walkT += dt * Math.max(2, moving) * 1.65;
+    this.animate(this.walkT, this.lungeT > 0 ? this.lungeT / this.lungeDuration : 0);
+    this.stepT -= dt;
+    if (moving > 1 && this.stepT <= 0) {
+      this.stepT = 0.32 + Math.random() * 0.08;
+      g.sfx.dogStep(this.pos);
+    }
+    this.mesh.position.copy(this.pos);
+    this.bar.set(this.hp / this.maxHp, g.camera);
+    return true;
+  }
+}
+
+export class MobileSentry extends Enemy {
+  constructor(game, pos, wave) {
+    super(game, 'sentry', pos, wave);
+    this.maxHp = this.hp = Math.round(310 * (1 + 0.16 * (wave - 4)));
+    this.speed = 1.05;
+    this.dmg = 7 + wave * 0.45;
+    this.radius = 1.1;
+    this.mode = 'approach';
+    this.modeT = 0;
+    this.shotsLeft = 0;
+    this.shotT = 0;
+    this.heat = 0;
+    this.trackT = 0;
+    this.turretYaw = 0;
+    this.aimPoint = new THREE.Vector3();
+    this.laserOn = false;
+    this.target = new THREE.Vector3();
+    this.build();
+  }
+
+  build() {
+    const g = this.mesh;
+    const hullMat = sharedMats.dark.clone();
+    hullMat.color.setHex(0x4e5756);
+    hullMat.metalness = 0.72;
+    const armor = sharedMats.armor.clone();
+    armor.color.setHex(0x9b9a82);
+    const trackMat = new THREE.MeshStandardMaterial({ color: 0x252c2c, roughness: 0.92, metalness: 0.25 });
+    const hotMat = new THREE.MeshStandardMaterial({ color: 0x733126, roughness: 0.45, metalness: 0.55, emissive: 0xff2c14, emissiveIntensity: 0.05 });
+    const laserMat = new THREE.LineBasicMaterial({ color: 0xff2838, transparent: true, opacity: 0.78, depthWrite: false });
+    this.ownMats = [hullMat, armor, trackMat, hotMat, laserMat];
+    this.flashMats = [hullMat, armor, trackMat];
+    const add = (geo, mat, x, y, z, parent = this.mesh) => {
+      const object = new THREE.Mesh(geo, mat);
+      object.position.set(x, y, z);
+      object.castShadow = false;
+      object.receiveShadow = false;
+      parent.add(object);
+      return object;
+    };
+    const hull = add(new THREE.BoxGeometry(1.75, 0.82, 2.55), hullMat, 0, 0.91, 0);
+    hull.castShadow = true;
+    const glacis = add(new THREE.BoxGeometry(1.82, 0.2, 1.2), armor, 0, 1.29, -0.55);
+    glacis.rotation.x = -0.12;
+    glacis.castShadow = true;
+    add(new THREE.BoxGeometry(1.45, 0.18, 0.5), hullMat, 0, 0.48, 0.75);
+    this.wheels = [];
+    for (const side of [-1, 1]) {
+      const track = add(new THREE.BoxGeometry(0.34, 0.56, 2.7), trackMat, side * 0.99, 0.43, 0);
+      track.castShadow = false;
+      for (let i = 0; i < 3; i++) {
+        const wheel = add(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 8), armor, side * 1.1, 0.38, -0.78 + i * 0.78);
+        wheel.rotation.z = Math.PI / 2;
+        this.wheels.push(wheel);
+      }
+      for (let i = 0; i < 4; i++) {
+        const pad = add(new THREE.BoxGeometry(0.37, 0.1, 0.31), hullMat, side * 1.0, 0.13, -0.84 + i * 0.56);
+        pad.castShadow = false;
+      }
+    }
+    // Ventilação traseira âmbar: indica o ponto fraco sem marca ou textura externa.
+    const weak = add(new THREE.BoxGeometry(0.86, 0.34, 0.1), hotMat, 0, 1.06, 1.31);
+    weak.material = hotMat;
+    for (let i = 0; i < 4; i++) {
+      const vent = add(new THREE.BoxGeometry(0.08, 0.2, 0.03), armor, -0.27 + i * 0.18, 1.06, 1.38);
+      vent.rotation.z = -0.22;
+    }
+    this.turret = new THREE.Group();
+    this.turret.position.set(0, 1.38, -0.02);
+    this.mesh.add(this.turret);
+    const ring = add(new THREE.CylinderGeometry(0.62, 0.72, 0.22, 8), hullMat, 0, 0, 0, this.turret);
+    ring.castShadow = true;
+    const turretBody = add(new THREE.BoxGeometry(1.1, 0.55, 1.22), armor, 0, 0.34, 0.12, this.turret);
+    turretBody.rotation.x = 0.04;
+    turretBody.castShadow = true;
+    add(new THREE.BoxGeometry(0.52, 0.24, 0.65), hullMat, 0, 0.59, 0.13, this.turret);
+    this.barrel = add(new THREE.BoxGeometry(0.2, 0.2, 1.25), hullMat, 0, 0.37, -0.83, this.turret);
+    this.muzzle = new THREE.Object3D();
+    this.muzzle.position.set(0, 0.37, -1.5);
+    this.turret.add(this.muzzle);
+    this.chargeLamp = add(new THREE.SphereGeometry(0.075, 6, 5), hotMat, 0.39, 0.55, -0.08, this.turret);
+    this.bar = new HealthBar(g, 2.35, 1.2);
+    const laserGeo = new THREE.BufferGeometry();
+    laserGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage));
+    this.laserLine = new THREE.Line(laserGeo, laserMat);
+    this.laserLine.frustumCulled = false;
+    this.laserLine.visible = false;
+    this.game.scene.add(this.laserLine);
+  }
+
+  hitTest(origin, direction, maxDist) {
+    const t = raySphere(origin, direction, _v.set(this.pos.x, this.pos.y + 1.05, this.pos.z), 1.55);
+    return t !== null && t < maxDist ? { dist: t, head: false } : null;
+  }
+
+  damage(amount, point, dir, head) {
+    if (!this.alive) return;
+    let applied = amount;
+    if (dir && this.mesh) {
+      const fromShooter = _v.copy(dir).negate().normalize();
+      const back = _v2.set(0, 0, 1).applyQuaternion(this.mesh.quaternion).normalize();
+      if (back.dot(fromShooter) > 0.48) {
+        applied *= 2.6;
+        this.game.effects.sparkBurst(point || this.pos, 9, fromShooter, 0xffd16a);
+      }
+    }
+    super.damage(applied, point, dir, head);
+  }
+
+  networkAnimation() {
+    return {
+      yaw: this.mesh.rotation.y, turretYaw: this.turret.rotation.y, mode: this.mode,
+      modeT: this.modeT, shotsLeft: this.shotsLeft, shotT: this.shotT,
+      heat: this.heat, trackT: this.trackT, laserOn: this.laserOn,
+      moving: this.mode === 'approach' && this.vel.lengthSq() > 0.08,
+      aim: this.aimPoint.toArray(),
+    };
+  }
+
+  updateLaser(visible = this.laserOn) {
+    if (!this.laserLine) return;
+    this.laserLine.visible = Boolean(visible && this.alive);
+    if (!this.laserLine.visible) return;
+    this.mesh.updateMatrixWorld(true);
+    this.muzzle.getWorldPosition(_v);
+    const direction = _v2.copy(this.aimPoint).sub(_v);
+    let distance = direction.length();
+    if (distance < 0.1) { this.laserLine.visible = false; return; }
+    direction.normalize();
+    const obstacle = this.game.world.raycast(_v, direction, distance);
+    if (obstacle) distance = Math.max(0.1, obstacle.dist);
+    const end = _t.copy(_v).addScaledVector(direction, distance);
+    const positions = this.laserLine.geometry.attributes.position;
+    positions.setXYZ(0, _v.x, _v.y, _v.z);
+    positions.setXYZ(1, end.x, end.y, end.z);
+    positions.needsUpdate = true;
+    this.laserLine.geometry.computeBoundingSphere();
+  }
+
+  updateNetworkVisual(dt, animation = {}) {
+    if (Number.isFinite(animation.yaw)) {
+      this.mesh.rotation.y += angleDelta(this.mesh.rotation.y, animation.yaw) * Math.min(1, dt * 12);
+    }
+    if (Number.isFinite(animation.turretYaw)) {
+      this.turret.rotation.y += angleDelta(this.turret.rotation.y, animation.turretYaw) * Math.min(1, dt * 14);
+    }
+    if (Array.isArray(animation.aim)) this.aimPoint.fromArray(animation.aim);
+    this.mode = animation.mode || this.mode;
+    this.heat = Math.max(0, Math.min(1, Number(animation.heat) || 0));
+    this.laserOn = Boolean(animation.laserOn);
+    for (const wheel of this.wheels) wheel.rotation.x += dt * (animation.moving ? 3.5 : 0);
+    this.chargeLamp.material.emissiveIntensity = 0.05 + this.heat * 1.6;
+    this.updateLaser(this.laserOn);
+  }
+
+  onNetworkDeath() {
+    this.laserLine.visible = false;
+    this.game.effects.sparkBurst(_v.set(this.pos.x, 1.1, this.pos.z), 65, null, 0xffbd5c);
+    this.game.effects.energyBurst(_v.set(this.pos.x, 1.1, this.pos.z), 38, 0xff613e);
+    this.game.effects.flash(_v.set(this.pos.x, 1, this.pos.z), 50, 0.28, 0xffa64a, 16);
+    this.game.effects.puff(_v.set(this.pos.x, 0.8, this.pos.z), 2.4, 2.6, 0x3b3832, 1.0);
+    this.game.sfx.explode(this.pos);
+  }
+
+  die() {
+    if (!this.alive) return;
+    this.alive = false;
+    this.dead = true;
+    this.deadT = 0;
+    this.laserLine.visible = false;
+    this.bar.group.visible = false;
+    this.game.effects.sparkBurst(_v.set(this.pos.x, 1.1, this.pos.z), 85, null, 0xffbd5c);
+    this.game.effects.energyBurst(_v.set(this.pos.x, 1.1, this.pos.z), 45, 0xff613e);
+    this.game.effects.flash(_v.set(this.pos.x, 1, this.pos.z), 62, 0.32, 0xffa64a, 20);
+    this.game.effects.puff(_v.set(this.pos.x, 0.8, this.pos.z), 2.8, 3, 0x3b3832, 1.0);
+    this.game.effects.ring(this.pos);
+    this.game.sfx.explode(this.pos);
+    this.game.onEnemyKilled(this, false);
+  }
+
+  shoot(target) {
+    const g = this.game;
+    this.mesh.updateMatrixWorld(true);
+    this.muzzle.getWorldPosition(_v);
+    const aimed = _t.set(target.pos.x, target.pos.y + target.eye, target.pos.z).addScaledVector(target.vel, 0.12);
+    const direction = aimed.sub(_v).normalize();
+    direction.x += (Math.random() - 0.5) * 0.035;
+    direction.y += (Math.random() - 0.5) * 0.024;
+    direction.z += (Math.random() - 0.5) * 0.035;
+    direction.normalize();
+    g.enemies.spawnBolt(_v, direction, 48, this.dmg, 0xff5138, this.pos);
+    const to = _t.copy(_v).addScaledVector(direction, 30);
+    g.effects.tracer(_v, to, 0xffb45c);
+    g.effects.flash(_v, 26, 0.065, 0xffa64a, 9);
+    g.sfx.sentryShot(this.pos);
+    g.network?.broadcastEnemyEvent({
+      event: 'sentry-shot', id: this.netId, from: _v.toArray(), to: to.toArray(),
+      source: [this.pos.x, this.pos.y, this.pos.z],
+    });
+  }
+
+  update(dt) {
+    const g = this.game;
+    if (this.dead) {
+      this.tickFlash(dt);
+      this.deadT += dt;
+      this.mesh.rotation.z = Math.sin(this.deadT * 8) * Math.max(0, 0.12 - this.deadT * 0.04);
+      if (this.deadT > 3) this.mesh.position.y -= dt * 0.45;
+      return this.deadT < 4.5;
+    }
+    this.tickFlash(dt);
+    const player = g.getNearestLivingPlayer(this.pos);
+    if (!player) {
+      this.laserOn = false;
+      this.updateLaser(false);
+      return true;
+    }
+    const dx = player.pos.x - this.pos.x, dz = player.pos.z - this.pos.z;
+    const distance = Math.hypot(dx, dz) || 1;
+    const losOrigin = _v.set(this.pos.x, this.pos.y + 1.35, this.pos.z);
+    const hasLine = !g.world.segmentBlocked(losOrigin, player.eyePos);
+    const desiredYaw = Math.atan2(-dx, -dz);
+    const relativeYaw = angleDelta(this.mesh.rotation.y, desiredYaw);
+    this.turret.rotation.y += angleDelta(this.turret.rotation.y, relativeYaw) * Math.min(1, dt * 3.4);
+    this.aimPoint.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
+    this.modeT = Math.max(0, this.modeT - dt);
+    this.heat = Math.max(0, this.heat - dt * (this.mode === 'burst' ? 0.08 : 0.42));
+    this.laserOn = false;
+
+    if (this.mode === 'approach') {
+      if (distance < 23 && hasLine) {
+        this.vel.set(0, 0, 0);
+        this.mode = 'windup';
+        this.modeT = 0.95;
+        this.laserOn = true;
+      } else {
+        let tx = player.pos.x, tz = player.pos.z;
+        if (!g.world.gridLineWalkable(this.pos, player.pos, 0.45) && g.world.flowTargetFrom(this.pos, this.target)) {
+          tx = this.target.x;
+          tz = this.target.z;
+        }
+        const vx = tx - this.pos.x, vz = tz - this.pos.z, length = Math.hypot(vx, vz) || 1;
+        this.vel.x += (vx / length * this.speed - this.vel.x) * Math.min(1, dt * 2.5);
+        this.vel.z += (vz / length * this.speed - this.vel.z) * Math.min(1, dt * 2.5);
+        this.pos.x += this.vel.x * dt;
+        this.pos.z += this.vel.z * dt;
+        g.world.resolveCircle(this.pos, this.radius, 0.05, 1.35);
+        if (this.vel.lengthSq() > 0.01) {
+          const moveYaw = Math.atan2(-this.vel.x, -this.vel.z);
+          this.mesh.rotation.y += angleDelta(this.mesh.rotation.y, moveYaw) * Math.min(1, dt * 2.5);
+          this.trackT += dt * this.vel.length();
+        }
+      }
+    } else if (this.mode === 'windup') {
+      this.laserOn = hasLine;
+      if (!hasLine) {
+        this.mode = 'approach';
+        this.modeT = 0;
+      } else if (this.modeT <= 0) {
+        this.mode = 'burst';
+        this.shotsLeft = 6;
+        this.shotT = 0;
+        this.heat = 0.72;
+      }
+    } else if (this.mode === 'burst') {
+      this.laserOn = hasLine;
+      this.shotT -= dt;
+      if (this.shotT <= 0 && this.shotsLeft > 0 && hasLine) {
+        this.shoot(player);
+        this.shotsLeft--;
+        this.shotT = 0.11;
+      }
+      if (this.shotsLeft <= 0 || !hasLine) {
+        this.mode = 'cooldown';
+        this.modeT = 2.25;
+        this.shotsLeft = 0;
+      }
+    } else if (this.mode === 'cooldown' && this.modeT <= 0) {
+      this.mode = 'approach';
+    }
+
+    this.wheels.forEach((wheel) => { wheel.rotation.x += dt * (this.mode === 'approach' ? 3.5 : 0); });
+    this.chargeLamp.material.emissiveIntensity = 0.05 + this.heat * 1.6;
+    this.mesh.position.copy(this.pos);
+    this.updateLaser(this.laserOn);
+    this.bar.set(this.hp / this.maxHp, g.camera);
+    return true;
+  }
+}
+
 export class Drone extends Enemy {
   constructor(game, pos, wave) {
     super(game, 'drone', pos, wave);
@@ -460,6 +1015,10 @@ function raySphere(o, d, c, r) {
   return t >= 0 ? t : null;
 }
 
+function angleDelta(from, to) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
 function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
   let tmin = -Infinity, tmax = Infinity;
   const ax = [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]];
@@ -488,7 +1047,9 @@ export class EnemyManager {
   get aliveCount() { let n = 0; for (const e of this.list) if (e.alive) n++; return n; }
 
   spawn(kind, pos, wave) {
-    const e = kind === 'drone' ? new Drone(this.game, pos, wave) : new Robot(this.game, pos, wave);
+    const constructors = { robot: Robot, drone: Drone, dog: RobotDog, sentry: MobileSentry };
+    const EnemyType = constructors[kind] || Robot;
+    const e = new EnemyType(this.game, pos, wave);
     e.netId = this.game.network?.nextEntityId?.() ?? this.list.length + 1;
     this.list.push(e);
     this.game.effects.energyBurst(_v.set(pos.x, 1, pos.z), 20, 0xff5030);
@@ -538,11 +1099,11 @@ export class EnemyManager {
     // separação entre robôs
     for (let i = 0; i < this.list.length; i++) {
       const a = this.list[i];
-      if (a.kind !== 'robot' || !a.alive) continue;
+      if ((a.kind !== 'robot' && a.kind !== 'dog') || !a.alive) continue;
       for (let j = i + 1; j < this.list.length; j++) {
         const b = this.list[j];
-        if (b.kind !== 'robot' || !b.alive) continue;
-        const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dz), m = 1.0;
+        if (b.kind !== a.kind || !b.alive) continue;
+        const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dz), m = a.kind === 'dog' ? 0.85 : 1.0;
         if (d < m && d > 1e-4) {
           const push = (m - d) / 2;
           a.pos.x += (dx / d) * push; a.pos.z += (dz / d) * push;

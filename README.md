@@ -6,8 +6,9 @@ jogabilidade clássica dos FPS táticos dos anos 2000 (como Counter-Strike 1.6),
 **cenário, nomes, modelos, sons e identidade visual 100% originais**. Nenhum mapa,
 personagem, marca, arquivo ou recurso do Counter-Strike foi usado.
 
-Você defende uma linha de trincheiras contra **10 ondas** de **robôs de combate terrestres**
-e **drones armados**. A cada onda os inimigos ficam mais numerosos, resistentes e precisos.
+Você defende uma linha de trincheiras contra **10 ondas** de robôs terrestres, drones,
+cães-robôs e sentinelas móveis. A cada onda os inimigos ficam mais numerosos, resistentes
+e precisos.
 
 - Feito com **Three.js** + **Vite** (JavaScript puro).
 - Todos os modelos 3D são formas simples montadas por código.
@@ -80,6 +81,16 @@ rápido com qualquer arma e retorna à arma selecionada.
 - **Robôs de combate**: avançam pelas trincheiras procurando você, atiram rajadas de
   energia quando têm linha de visão e atacam corpo a corpo de perto.
 - **Drones**: voam em altura limitada, circulam ao seu redor e disparam de cima.
+- **Cães-robôs**: surgem em matilhas a partir da onda 2. Correm pelas trincheiras, saltam
+  para morder o jogador mais próximo e têm pouca vida; passos mecânicos e rosnados são
+  sintetizados em tempo real.
+- **Sentinelas móveis**: aparecem a partir da onda 4. A torre blindada avança devagar,
+  para para mirar com laser, aquece e dispara uma rajada antes de resfriar. Use a pausa
+  para se esconder; tiros na parte traseira causam dano extra. Ao serem destruídas,
+  explodem.
+- Os novos inimigos usam modelos low-poly originais montados por código. Todas as armas e
+  a katana causam dano neles. Cães e sentinelas ficam mais resistentes e numerosos nas
+  ondas seguintes.
 - Todos mostram barra de vida e piscam ao serem atingidos. Quando destruídos, soltam
   faíscas e são **desativados** (sem violência gráfica).
 - Inimigos às vezes deixam **caixas verdes (vida +30)** e **caixas amarelas (munição)**.
@@ -87,7 +98,8 @@ rápido com qualquer arma e retorna à arma selecionada.
 
 ### Pontuação
 
-Robô: 100 · Drone: 150 · Tiro na cabeça: +50 · Onda concluída: 250 × número da onda.
+Robô: 100 · Drone: 150 · Cão-robô: 225 · Sentinela móvel: 400 · Tiro na cabeça: +50 ·
+Onda concluída: 250 × número da onda.
 O recorde fica salvo no navegador (localStorage).
 
 ## Executar no Replit (plano gratuito)
@@ -132,7 +144,7 @@ src/game/Game.js      laço principal, estados, pontuação, renderização
 src/game/World.js     mapa de trincheiras, colisões, raycast e navegação dos robôs
 src/game/Player.js    movimento em primeira pessoa, pulo, colisão, câmera
 src/game/Weapons.js   as 5 armas, combate corpo a corpo, disparo e recarga
-src/game/Enemies.js   robôs, drones, projéteis inimigos e itens
+src/game/Enemies.js   robôs, drones, cães-robôs, sentinelas, projéteis e itens
 src/game/Waves.js     ondas progressivas e condição de vitória
 src/game/Effects.js   faíscas, poeira, fumaça, rastros e clarões
 src/game/Audio.js     sons sintetizados com WebAudio

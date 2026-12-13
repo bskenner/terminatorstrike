@@ -206,9 +206,11 @@ export class UI {
       let [x, y] = toRadar(e.pos.x, e.pos.z);
       const d = Math.hypot(x, y);
       if (d > R - 3) { x *= (R - 3) / d; y *= (R - 3) / d; }
-      ctx.fillStyle = e.kind === 'drone' ? '#ff4bd2' : '#ff4b3a';
+      ctx.fillStyle = e.kind === 'drone' ? '#ff4bd2' : e.kind === 'dog' ? '#65d5ff' : e.kind === 'sentry' ? '#ffb627' : '#ff4b3a';
       ctx.beginPath();
       if (e.kind === 'drone') { ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y + 3); ctx.lineTo(x - 4, y + 3); ctx.closePath(); }
+      else if (e.kind === 'sentry') ctx.rect(x - 4, y - 4, 8, 8);
+      else if (e.kind === 'dog') { ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y); ctx.closePath(); }
       else ctx.arc(x, y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -241,7 +243,8 @@ export class UI {
     return `${title ? `<div>${title}</div>` : ''}
       <div>Pontuação: <b>${g.score}</b></div>
       <div>Onda alcançada: <b>${g.waves.wave}</b> de ${TOTAL_WAVES}</div>
-      <div>Robôs desativados: <b>${g.kills.robot}</b> · Drones: <b>${g.kills.drone}</b></div>
+      <div>Robôs: <b>${g.kills.robot}</b> · Drones: <b>${g.kills.drone}</b></div>
+      <div>Cães-robôs: <b>${g.kills.dog}</b> · Sentinelas: <b>${g.kills.sentry}</b></div>
       <div>Precisão: <b>${acc}%</b> · Tiros na cabeça: <b>${g.kills.head}</b></div>
       <div>${g.score >= g.best && g.score > 0 ? '<b>Novo recorde!</b>' : `Recorde: ${g.best}`}</div>`;
   }

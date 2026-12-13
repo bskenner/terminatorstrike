@@ -274,6 +274,8 @@ export class NetworkManager {
       this.applySnapshot(message);
     } else if (message.type === 'shot') {
       this.showRemoteShot(message);
+    } else if (message.type === 'enemy-event') {
+      this.applyEnemyEvent(message);
     } else if (message.type === 'respawn') {
       this.applyRespawn(message.spawns || {});
     } else if (message.type === 'gameover') {
@@ -468,6 +470,7 @@ export class NetworkManager {
       enemies: this.game.enemies.list.map((e) => ({
         id: e.netId, kind: e.kind, wave: e.wave, x: e.pos.x, y: e.pos.y, z: e.pos.z,
         hp: e.hp, maxHp: e.maxHp, alive: e.alive, dead: e.dead, deadT: e.deadT || 0,
+        anim: e.networkAnimation?.() || { yaw: e.mesh.rotation.y },
       })),
     };
   }
@@ -518,14 +521,12 @@ export class NetworkManager {
         this.enemyReplicas.set(state.id, enemy);
       }
       enemy.networkTarget = new THREE.Vector3(state.x, state.y, state.z);
+        enemy.networkAnim = state.anim || { yaw: 0 };
       enemy.hp = state.hp;
       enemy.maxHp = state.maxHp;
-      if (state.dead && !enemy.dead) {
-        enemy.alive = false;
-        enemy.dead = true;
-        enemy.deadT = Number(state.deadT) || 0;
-        if (enemy.bar) enemy.bar.group.visible = false;
-      } else if (!state.dead) {
+        if (state.dead && !enemy.dead) enemy.syncDeath(state);
+        else if (state.dead) enemy.deadT = Math.max(enemy.deadT, Number(state.deadT) || 0);
+        else {
         enemy.alive = Boolean(state.alive);
       }
     }
@@ -548,6 +549,7 @@ export class NetworkManager {
       if (!enemy.networkTarget) continue;
       enemy.pos.lerp(enemy.networkTarget, alpha);
       enemy.mesh.position.copy(enemy.pos);
+      enemy.updateNetworkVisual?.(dt, enemy.networkAnim || {});
       if (enemy.bar) enemy.bar.set(enemy.hp / Math.max(1, enemy.maxHp), this.game.camera);
       if (enemy.dead) {
         enemy.deadT += dt;
@@ -605,6 +607,24 @@ export class NetworkManager {
   relayShot(weapon, paths) {
     if (!this.isHost) return;
     this.broadcast({ type: 'shot', id: this.localId, weapon, paths: paths.map(({ from, to }) => ({ from: from.toArray(), to: to.toArray() })) });
+  }
+
+  broadcastEnemyEvent(event) {
+    if (this.isHost && this.roomState === 'playing') this.broadcast({ type: 'enemy-event', ...event });
+  }
+
+  applyEnemyEvent(message) {
+    const position = Array.isArray(message.pos) ? vec3(message.pos) : null;
+    if (message.event === 'dog-growl' && position) this.game.sfx.dogGrowl(position);
+    else if (message.event === 'dog-bite' && position) {
+      this.game.effects.sparkBurst(position, 10, null, 0xff7750);
+      this.game.sfx.dogBite(Array.isArray(message.source) ? vec3(message.source) : position);
+    } else if (message.event === 'sentry-shot' && Array.isArray(message.from) && Array.isArray(message.to)) {
+      const from = vec3(message.from), to = vec3(message.to);
+      this.game.effects.tracer(from, to, 0xffb45c);
+      this.game.effects.flash(from, 26, 0.065, 0xffa64a, 9);
+      this.game.sfx.sentryShot(position || from);
+    }
   }
 
   sendShot(weapon, directions) {
