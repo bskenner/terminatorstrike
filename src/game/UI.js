@@ -13,13 +13,15 @@ export class UI {
       health: $('health-num'), healthBar: $('health-bar'), healthPanel: $('health-panel'),
       weapon: $('weapon-name'), ammo: $('ammo'), mag: $('ammo-mag'), res: $('ammo-res'), slots: $('slots'),
       reloadWrap: $('reload-wrap'), reloadBar: $('reload-bar'),
+      fuelWrap: $('fuel-wrap'), fuelBar: $('fuel-bar'), fuelStatus: $('fuel-status'), heatBar: $('heat-bar'), heatLabel: $('heat-label'),
+      scope: $('sniper-scope'), scopeReticle: $('scope-reticle'), scopeZoom: $('scope-zoom'), scopeBreath: $('scope-breath'),
       msg: $('message'), sub: $('submessage'), cross: $('crosshair'), hit: $('hitmarker'), vig: $('vignette'),
       radar: $('radar'), lockHint: $('lock-hint'), pauseMsg: $('pause-msg'),
       coopRoster: $('coop-roster'), coopRosterItems: $('coop-roster-items'),
       goStats: $('go-stats'), vicStats: $('vic-stats'), best: $('best'), deviceNote: $('device-note'),
     };
     this.el.waveTotal.textContent = `/${TOTAL_WAVES}`;
-    const slotLabels = { pistol: 'PST', shotgun: 'SHG', smg: 'MTR', rifle: 'RFL', katana: 'KAT' };
+    const slotLabels = { pistol: 'PST', shotgun: 'SHG', smg: 'MTR', rifle: 'RFL', katana: 'KAT', sniper: 'SNP', flamer: 'CHM' };
     this.el.slots.innerHTML = WEAPONS.map((w, i) => `<span class="slot" data-i="${i}">${w.slot} ${slotLabels[w.id]}</span>`).join('');
     this.slotEls = [...this.el.slots.querySelectorAll('.slot')];
     this.radarCtx = this.el.radar.getContext('2d');
@@ -72,10 +74,19 @@ export class UI {
     }
     const s = w.cur;
     const melee = w.def.melee === true;
-    this.set('mag', this.el.mag, melee ? '—' : String(s.mag));
-    this.set('res', this.el.res, melee ? 'CORPO A CORPO' : String(s.reserve));
+    this.set('mag', this.el.mag, melee ? '—' : String(Math.floor(s.mag)));
+    this.set('res', this.el.res, melee ? 'CORPO A CORPO' : String(Math.floor(s.reserve)));
     this.el.ammo.classList.toggle('melee', melee);
     this.el.mag.classList.toggle('empty', !melee && s.mag === 0);
+    const flamer = w.def.id === 'flamer';
+    this.el.fuelWrap.classList.toggle('on', flamer);
+    if (flamer) {
+      this.el.fuelBar.style.width = `${Math.max(0, Math.min(100, (s.mag / w.def.mag) * 100))}%`;
+      this.el.heatBar.style.width = `${Math.max(0, Math.min(100, w.flameHeat * 100))}%`;
+      this.el.fuelStatus.textContent = w.flameOverheated ? 'SUPER AQUECIDO' : 'COMBUSTÍVEL';
+      this.el.fuelStatus.classList.toggle('hot', w.flameOverheated);
+      this.el.heatLabel.classList.toggle('hot', w.flameOverheated || w.flameHeat > 0.78);
+    }
     if (w.reloading > 0 && !melee) {
       this.el.reloadWrap.classList.add('on');
       this.el.reloadBar.style.width = `${(1 - w.reloading / w.reloadTotal) * 100}%`;
@@ -91,6 +102,19 @@ export class UI {
       l.style.left = `${-gp - 9}px`; r.style.left = `${gp}px`;
     }
     this.el.cross.classList.toggle('ads', w.adsT > 0.6);
+    const scoped = w.def.id === 'sniper' && w.scopeActive && w.adsT > 0.55;
+    this.el.scope.classList.toggle('hidden', !scoped);
+    this.el.scope.classList.toggle('active', scoped);
+    this.el.scope.style.opacity = scoped ? String(Math.min(1, w.adsT)) : '0';
+    this.el.cross.classList.toggle('hidden', scoped);
+    if (scoped) {
+      this.el.scopeZoom.textContent = `${w.scopeZoom.toFixed(1)}×`;
+      this.el.scopeReticle.style.transform = `translate(-50%, -50%) translate(${(w.scopeSwayX * 420).toFixed(1)}px, ${(w.scopeSwayY * 420).toFixed(1)}px)`;
+      this.el.scopeBreath.textContent = w.breathHeld
+        ? `RESPIRAÇÃO FIRME · ${w.breathLeft.toFixed(1)} s`
+        : w.breathLeft <= 0.05 ? 'RECUPERANDO A RESPIRAÇÃO' : 'SEGURE SHIFT PARA FIRMAR';
+      this.el.scopeBreath.classList.toggle('steady', w.breathHeld);
+    }
 
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.el.msg.classList.remove('show'); }
     if (this.subT > 0) { this.subT -= dt; if (this.subT <= 0) this.el.sub.classList.remove('show'); }

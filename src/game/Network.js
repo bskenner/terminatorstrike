@@ -116,6 +116,8 @@ export class NetworkManager {
     this.snapshotTimer = 0;
     this.entitySequence = 0;
     this.enemyReplicas = new Map();
+    this.remoteFlames = new Map();
+    this.flameVisuals = new Map();
     this.suppressClose = false;
     this._joinResolve = null;
     this._joinReject = null;
@@ -236,7 +238,13 @@ export class NetworkManager {
         entry.ready = Boolean(message.ready);
         this.broadcastLobby();
       } else if (message.type === 'input' && this.roomState === 'playing') {
-        this.remotePlayers.get(peerId)?.applyMovement(message.state || {});
+        const state = message.state || {};
+        this.remotePlayers.get(peerId)?.applyMovement(state);
+        const direction = vec3(state.flameDirection);
+        this.remoteFlames.set(peerId, {
+          active: Boolean(state.flame) && state.weapon === 'flamer' && direction.lengthSq() > 0.5,
+          direction: direction.normalize(),
+        });
       } else if (message.type === 'shot' && this.roomState === 'playing') {
         this.handleRemoteShot(peerId, message);
       } else if (message.type === 'melee' && this.roomState === 'playing') {
@@ -359,6 +367,9 @@ export class NetworkManager {
     const avatar = this.avatars.get(id);
     avatar?.remove();
     this.avatars.delete(id);
+    this.remoteFlames.delete(id);
+    this.flameVisuals.delete(id);
+    this.game.sfx.setFlame(false, `remote-${id}`);
     this.game.updateLobbyUI();
   }
 
@@ -427,6 +438,8 @@ export class NetworkManager {
 
   update(dt) {
     if (this.roomState === 'playing') {
+      if (this.isHost) this.simulateRemoteFlames(dt);
+      if (this.isClient) this.renderRemoteFlames(dt);
       this.sendTimer += dt;
       if (this.sendTimer >= TICK) {
         this.sendTimer %= TICK;
@@ -445,14 +458,34 @@ export class NetworkManager {
 
   localState() {
     const p = this.game.player;
+    const flameDirection = new THREE.Vector3();
+    this.game.camera.getWorldDirection(flameDirection);
     return {
       x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch,
       crouched: p.crouched, vx: p.vel.x, vz: p.vel.z,
+      flame: this.game.weapons.flameActive,
+      weapon: this.game.weapons.def.id,
+      flameDirection: flameDirection.toArray(),
     };
   }
 
   makeSnapshot() {
     const p = this.game.player;
+    const flames = [];
+    if (this.game.weapons.flameActive) {
+      const direction = new THREE.Vector3();
+      this.game.camera.getWorldDirection(direction);
+      flames.push({
+        id: this.localId, active: true,
+        origin: this.game.camera.position.clone().addScaledVector(direction, 0.35).toArray(),
+        direction: direction.toArray(),
+      });
+    }
+    for (const [id, state] of this.remoteFlames) {
+      const remote = this.remotePlayers.get(id);
+      if (!state.active || !remote?.alive) continue;
+      flames.push({ id, active: true, origin: remote.eyePos.toArray(), direction: state.direction.toArray() });
+    }
     const players = [{
       id: this.localId, name: this.localName, x: p.pos.x, y: p.pos.y, z: p.pos.z,
       yaw: p.yaw, pitch: p.pitch, vx: p.vel.x, vz: p.vel.z, crouched: p.crouched,
@@ -467,6 +500,7 @@ export class NetworkManager {
     return {
       type: 'snapshot', wave: this.game.waves.wave, totalWaves: this.game.waves.total,
       remaining: this.game.waves.remaining, score: this.game.score, kills: { ...this.game.kills }, players,
+      flames,
       enemies: this.game.enemies.list.map((e) => ({
         id: e.netId, kind: e.kind, wave: e.wave, x: e.pos.x, y: e.pos.y, z: e.pos.z,
         hp: e.hp, maxHp: e.maxHp, alive: e.alive, dead: e.dead, deadT: e.deadT || 0,
@@ -506,7 +540,47 @@ export class NetworkManager {
       }
     }
     this.applyEnemySnapshot(snapshot.enemies || []);
+    this.flameVisuals = new Map((snapshot.flames || []).filter((flame) => flame.id !== this.localId).map((flame) => [flame.id, flame]));
     this.refreshRoster();
+  }
+
+  simulateRemoteFlames(dt) {
+    const activeSources = new Set();
+    for (const [id, state] of this.remoteFlames) {
+      const shooter = this.remotePlayers.get(id);
+      if (!state.active || !shooter?.alive) continue;
+      const source = `remote-${id}`;
+      activeSources.add(source);
+      const origin = shooter.eyePos;
+      this.game.weapons.emitFlameJet(origin, state.direction, dt, source);
+      this.game.weapons.applyFlameDamage(origin, state.direction, dt, id);
+      this.game.sfx.setFlame(true, source);
+    }
+    for (const source of this.game.sfx.flameSources) {
+      if (source.startsWith('remote-') && !activeSources.has(source)) {
+        this.game.sfx.setFlame(false, source);
+        this.game.weapons.flameSmokeTimers.delete(source);
+      }
+    }
+  }
+
+  renderRemoteFlames(dt) {
+    const activeSources = new Set();
+    for (const [id, state] of this.flameVisuals) {
+      if (!state.active) continue;
+      const source = `remote-${id}`;
+      const origin = vec3(state.origin);
+      const direction = vec3(state.direction).normalize();
+      this.game.weapons.emitFlameJet(origin, direction, dt, source);
+      activeSources.add(source);
+      this.game.sfx.setFlame(true, source);
+    }
+    for (const source of this.game.sfx.flameSources) {
+      if (source.startsWith('remote-') && !activeSources.has(source)) {
+        this.game.sfx.setFlame(false, source);
+        this.game.weapons.flameSmokeTimers.delete(source);
+      }
+    }
   }
 
   applyEnemySnapshot(states) {
@@ -567,14 +641,24 @@ export class NetworkManager {
     for (const directionValues of (message.directions || []).slice(0, 12)) {
       const direction = vec3(directionValues).normalize();
       const origin = shooter.eyePos.clone();
-      const hit = this.game.raycastShot(origin, direction, definition.range);
-      const end = hit ? hit.point : origin.clone().addScaledVector(direction, definition.range);
-      paths.push({ from: origin.toArray(), to: end.toArray() });
-      if (hit?.type === 'enemy') {
-        const fall = 1 - definition.falloff * Math.min(1, hit.dist / definition.range);
-        hit.enemy.damage(definition.damage * fall * (hit.head ? 2.2 : 1), hit.point, direction, hit.head);
-        this.game.effects.sparkBurst(hit.point, 6, direction.clone().negate());
+      const hits = definition.id === 'sniper'
+        ? this.game.raycastShotMulti(origin, direction, definition.range, 2)
+        : [this.game.raycastShot(origin, direction, definition.range)].filter(Boolean);
+      if (!hits.length) {
+        paths.push({ from: origin.toArray(), to: origin.clone().addScaledVector(direction, definition.range).toArray() });
       }
+      hits.forEach((hit, index) => {
+        paths.push({ from: origin.toArray(), to: hit.point.toArray() });
+        if (hit.type === 'enemy') {
+          const fall = 1 - definition.falloff * Math.min(1, hit.dist / definition.range);
+          const penetration = definition.id === 'sniper' && index > 0 ? 0.62 : 1;
+          hit.enemy.damage(definition.damage * fall * penetration * (hit.head ? 2.2 : 1), hit.point, direction, hit.head);
+          this.game.effects.sparkBurst(hit.point, 7, direction.clone().negate());
+        } else {
+          this.game.effects.hole(hit.point, hit.normal);
+          this.game.effects.dustBurst(hit.point, hit.normal, 5);
+        }
+      });
     }
     this.damageOwnerId = null;
     const shot = { type: 'shot', id, weapon: definition.id, paths };
@@ -650,7 +734,10 @@ export class NetworkManager {
     const avatar = this.remotePlayers.get(message.id)?.avatar;
     avatar?.showShot();
     if (message.weapon === 'katana') this.game.sfx.meleeSwing();
-    else if (message.weapon) this.game.sfx.shot(message.weapon);
+    else if (message.weapon) {
+      this.game.sfx.shot(message.weapon);
+      if (message.weapon === 'sniper') setTimeout(() => this.game.sfx.reloadStep('sniper', 'bolt'), 170);
+    }
     for (const path of message.paths || []) {
       const from = vec3(path.from), to = vec3(path.to);
       this.game.effects.tracer(from, to, message.weapon === 'shotgun' ? 0xffcf80 : 0xffe0a0);
@@ -764,6 +851,9 @@ export class NetworkManager {
     this.remotePlayers.clear();
     this.avatars.clear();
     this.enemyReplicas.clear();
+    for (const source of this.game.sfx.flameSources) this.game.sfx.setFlame(false, source);
+    this.remoteFlames.clear();
+    this.flameVisuals.clear();
     this.sendTimer = 0;
     this.snapshotTimer = 0;
     this.closeTimer = 0;

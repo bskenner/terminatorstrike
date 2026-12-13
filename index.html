@@ -52,12 +52,30 @@
         <div id="weapon-name">—</div>
         <div id="ammo"><span id="ammo-mag">0</span><span class="sep">/</span><span id="ammo-res">0</span></div>
         <div id="reload-wrap"><div id="reload-bar"></div></div>
+        <div id="fuel-wrap">
+          <div class="fuel-label"><span id="fuel-status">COMBUSTÍVEL</span><span id="heat-label">CALOR</span></div>
+          <div class="fuel-track"><div id="fuel-bar"></div></div>
+          <div class="heat-track"><div id="heat-bar"></div></div>
+        </div>
         <div id="slots"></div>
       </div>
 
       <div id="message"></div>
       <div id="submessage"></div>
       <div id="lock-hint" class="hidden">Clique na tela para capturar o mouse</div>
+    </div>
+
+    <div id="sniper-scope" class="hidden" aria-hidden="true">
+      <div class="scope-shade"></div>
+      <div class="scope-circle">
+        <div class="scope-reticle" id="scope-reticle">
+          <i class="scope-v"></i><i class="scope-h"></i><i class="scope-center"></i>
+          <i class="scope-tick tick-top"></i><i class="scope-tick tick-bottom"></i>
+          <i class="scope-tick tick-left"></i><i class="scope-tick tick-right"></i>
+        </div>
+        <div class="scope-info"><span id="scope-zoom">4.0×</span><span>VULCANO</span></div>
+        <div class="scope-breath" id="scope-breath">SEGURE SHIFT PARA FIRMAR</div>
+      </div>
     </div>
 
     <!-- Tela inicial -->
@@ -102,7 +120,8 @@
               <li><kbd>Botão esq.</kbd> atirar / atacar</li>
               <li><kbd>Botão dir.</kbd> mira precisa (zoom)</li>
               <li><kbd>R</kbd> recarregar</li>
-              <li><kbd>1</kbd>–<kbd>5</kbd> / <kbd>roda</kbd> trocar arma</li>
+               <li><kbd>1</kbd>–<kbd>7</kbd> / <kbd>roda</kbd> trocar arma</li>
+               <li><kbd>Shift</kbd> segurar a respiração na luneta</li>
               <li><kbd>V</kbd> golpe rápido</li>
               <li><kbd>Esc</kbd> pausar</li>
             </ul>
@@ -115,6 +134,8 @@
               <li><b>3</b> Metralhadora Vespa</li>
               <li><b>4</b> Rifle Lobo-47 (estilo AK)</li>
               <li><b>5</b> Katana de campo</li>
+               <li><b>6</b> Rifle sniper Vulcano · luneta 2×–6×</li>
+               <li><b>7</b> Lança-chamas Brasa · combustível e calor</li>
             </ul>
             <h3>AJUSTES</h3>
             <label class="slider">Sensibilidade do mouse <span id="sens-val">1.0</span>

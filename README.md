@@ -29,7 +29,9 @@ e precisos.
 | Atirar | Botão esquerdo |
 | Mira precisa (zoom) | Botão direito (segurar) |
 | Recarregar | `R` |
-| Trocar de arma | `1` a `5` ou roda do mouse |
+| Trocar de arma | `1` a `7` ou roda do mouse |
+| Ajustar zoom da luneta (com a luneta ativa) | Roda do mouse, de 2× a 6× |
+| Segurar a respiração na luneta | `Shift` (por alguns segundos) |
 | Golpe rápido com qualquer arma | `V` (golpe em arco; volta à arma anterior) |
 | Pausar | `Esc` (ou `P`) |
 
@@ -68,10 +70,15 @@ ainda não tem controles de toque (a tela inicial avisa isso).
 | 3 | Metralhadora Vespa | automática, muito rápida | 14 | 820/min | 45 | 2,1 s |
 | 4 | Rifle Lobo-47 (estilo AK) | automático, dano e recuo moderados | 34 | 600/min | 30 | 2,5 s |
 | 5 | Katana de campo | corpo a corpo, alcance de 2,5 m | 130 | 100/min | — | — |
+| 6 | Rifle sniper Vulcano | ferrolho, luneta ajustável, atravessa 1 inimigo | 125 | 52/min | 5 | 3,1 s |
+| 7 | Lança-chamas Brasa | jato contínuo, alcance de 8 m, dano e queimadura em cone | contínuo | contínua | 180 unidades | 3,4 s |
 
 Cada arma também tem dispersão, recuo e perda de dano por distância diferentes.
-Atirar parado, atrás de cobertura e com a mira precisa (botão direito) deixa
-os tiros mais certeiros. Agachar reduz a dispersão e permite se esconder atrás
+Atirar parado, atrás de cobertura e mirando com o botão direito deixa os tiros mais
+certeiros. A luneta do sniper dá zoom suave; sem ela, o sniper é impreciso. Segure `Shift`
+enquanto mira para firmar a luneta por alguns segundos. O lança-chamas consome combustível,
+superaquece se usado continuamente e causa dano de queimadura por alguns instantes.
+Agachar reduz a dispersão e permite se esconder atrás
 de sacos de areia baixos. Tiros na cabeça dos robôs causam dano dobrado.
 A katana não usa munição; clique esquerdo para atacar com ela. `V` faz um golpe
 rápido com qualquer arma e retorna à arma selecionada.
@@ -88,6 +95,8 @@ rápido com qualquer arma e retorna à arma selecionada.
   para para mirar com laser, aquece e dispara uma rajada antes de resfriar. Use a pausa
   para se esconder; tiros na parte traseira causam dano extra. Ao serem destruídas,
   explodem.
+- O lança-chamas também incendeia os inimigos: o dano continua por alguns segundos e
+  faíscas indicam o efeito. A sniper pode atravessar um inimigo e acertar outro atrás.
 - Os novos inimigos usam modelos low-poly originais montados por código. Todas as armas e
   a katana causam dano neles. Cães e sentinelas ficam mais resistentes e numerosos nas
   ondas seguintes.
@@ -143,7 +152,7 @@ src/style.css         visual da interface (estética militar futurista)
 src/game/Game.js      laço principal, estados, pontuação, renderização
 src/game/World.js     mapa de trincheiras, colisões, raycast e navegação dos robôs
 src/game/Player.js    movimento em primeira pessoa, pulo, colisão, câmera
-src/game/Weapons.js   as 5 armas, combate corpo a corpo, disparo e recarga
+src/game/Weapons.js   as 7 armas, combate corpo a corpo, disparo, mira e recarga
 src/game/Enemies.js   robôs, drones, cães-robôs, sentinelas, projéteis e itens
 src/game/Waves.js     ondas progressivas e condição de vitória
 src/game/Effects.js   faíscas, poeira, fumaça, rastros e clarões

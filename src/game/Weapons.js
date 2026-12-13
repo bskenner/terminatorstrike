@@ -29,6 +29,17 @@ export const WEAPONS = [
     damage: 130, pellets: 1, rpm: 100, mag: 0, reserve: 0, reload: 0,
     spread: 0, moveSpread: 0, recoil: 0, bloom: 0, range: 2.5, falloff: 0, adsFov: 75,
   },
+  {
+    id: 'sniper', slot: 6, name: 'Rifle sniper Vulcano', auto: false,
+    damage: 125, pellets: 1, rpm: 52, mag: 5, reserve: 25, reload: 3.1,
+    spread: 0.18, moveSpread: 0.12, recoil: 0.09, bloom: 0, range: 260, falloff: 0.12, adsFov: 19,
+    penetrations: 1,
+  },
+  {
+    id: 'flamer', slot: 7, name: 'Lança-chamas Brasa', auto: true, flame: true,
+    damage: 0, pellets: 1, rpm: 600, mag: 180, reserve: 540, reload: 3.4,
+    spread: 0, moveSpread: 0, recoil: 0.006, bloom: 0, range: 8, falloff: 0, adsFov: 56,
+  },
 ];
 
 const BASE_FOV = 75;
@@ -53,6 +64,7 @@ function buildModel(id) {
   const g = new THREE.Group();
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const C = (r, l, s = 10) => new THREE.CylinderGeometry(r, r, l, s).rotateX(Math.PI / 2);
+  let muzzle = new THREE.Vector3(), magMesh, boltMesh;
   if (id === 'katana') {
     const blade = mat(0xb5b9b4, 0.24, 0.78, { metalness: 0.82 });
     const edge = mat(0xe4dfc9, 0.2, 0.86);
@@ -80,14 +92,96 @@ function buildModel(id) {
       boltMesh, boltRest: boltMesh.position.clone(), supportHand, handRest: supportHand.position.clone(),
     };
   }
+  if (id === 'sniper') {
+    const texture = TX.metalTexture();
+    const receiver = mat(0x5a5549, 0.52, 0.55, { map: texture });
+    const barrelMat = mat(0x333a3a, 0.34, 0.82, { map: texture });
+    const stock = new THREE.MeshStandardMaterial({ map: TX.planksTexture(), color: 0x755138, roughness: 0.76, metalness: 0.12 });
+    const scopeMat = mat(0x272e2e, 0.28, 0.84);
+    const lens = new THREE.MeshBasicMaterial({ color: 0x72a7a1 });
+    const glove = mat(0x2d3a2f, 0.9, 0.05);
+    part(g, B(0.075, 0.09, 0.42), receiver, 0, -0.055, 0.03);
+    part(g, B(0.07, 0.085, 0.38), stock, 0, -0.07, 0.38, 0.08);
+    part(g, B(0.08, 0.07, 0.22), stock, 0, -0.05, -0.27);
+    part(g, C(0.014, 0.88, 8), barrelMat, 0, -0.02, -0.69);
+    part(g, C(0.035, 0.12, 8), scopeMat, 0, -0.02, -1.16);
+    part(g, B(0.04, 0.04, 0.18), scopeMat, 0, 0.045, -0.15);
+    const scope = new THREE.Group();
+    scope.position.set(0, 0.105, -0.16);
+    g.add(scope);
+    part(scope, C(0.048, 0.34, 8), scopeMat, 0, 0, -0.08);
+    part(scope, C(0.062, 0.055, 8), scopeMat, 0, 0, -0.08);
+    part(scope, C(0.058, 0.05, 8), scopeMat, 0, 0, -0.22);
+    part(scope, C(0.035, 0.018, 8), lens, 0, 0, -0.265);
+    part(g, B(0.012, 0.035, 0.12), scopeMat, 0.052, -0.015, -0.05);
+    part(g, B(0.03, 0.1, 0.05), receiver, 0, -0.14, 0.12, 0.28);
+    magMesh = new THREE.Group();
+    magMesh.position.set(0, -0.12, -0.055);
+    part(magMesh, B(0.045, 0.14, 0.075), receiver, 0, -0.045, 0.025);
+    part(magMesh, B(0.05, 0.025, 0.065), barrelMat, 0, -0.12, 0.015);
+    g.add(magMesh);
+    boltMesh = part(g, B(0.018, 0.02, 0.12), barrelMat, 0.052, -0.005, 0.02);
+    const supportHand = new THREE.Group();
+    part(supportHand, B(0.08, 0.075, 0.16), glove, 0, 0, 0);
+    part(supportHand, B(0.085, 0.08, 0.2), glove, 0, -0.025, 0.13, -0.18);
+    supportHand.position.set(-0.12, -0.18, -0.2);
+    supportHand.visible = false;
+    g.add(supportHand);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    return {
+      group: g, muzzle: new THREE.Vector3(0, -0.02, -1.22),
+      magMesh, magRest: magMesh.position.clone(), magRotation: magMesh.rotation.clone(),
+      boltMesh, boltRest: boltMesh.position.clone(), supportHand, handRest: supportHand.position.clone(),
+    };
+  }
+  if (id === 'flamer') {
+    const texture = TX.metalTexture();
+    const dark = mat(0x343a38, 0.68, 0.5, { map: texture });
+    const metal = mat(0x7e7868, 0.43, 0.72, { map: texture });
+    const tankMat = mat(0x6a4834, 0.63, 0.32);
+    const brass = mat(0xb58a45, 0.48, 0.55);
+    const heat = new THREE.MeshBasicMaterial({ color: 0xff762a });
+    const glove = mat(0x2d3a2f, 0.9, 0.05);
+    part(g, B(0.1, 0.12, 0.3), dark, 0, -0.065, 0.02);
+    part(g, B(0.09, 0.1, 0.2), metal, 0, -0.02, -0.18);
+    part(g, C(0.035, 0.54, 8), metal, 0, -0.02, -0.48);
+    part(g, C(0.062, 0.12, 8), brass, 0, -0.02, -0.78);
+    part(g, C(0.028, 0.18, 6), dark, 0, -0.02, -0.89);
+    const gauge = part(g, new THREE.CylinderGeometry(0.055, 0.055, 0.018, 10), brass, 0.07, 0.08, 0.02);
+    gauge.rotation.x = Math.PI / 2;
+    part(g, new THREE.CircleGeometry(0.038, 10), heat, 0.07, 0.08, -0.001, -Math.PI / 2);
+    part(g, B(0.065, 0.11, 0.06), dark, 0, -0.16, 0.12, 0.28);
+    part(g, B(0.045, 0.025, 0.1), brass, 0, -0.08, -0.25);
+    const hoseCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.14, 0.12, 0.32), new THREE.Vector3(-0.23, 0.06, 0.12),
+      new THREE.Vector3(-0.2, -0.14, -0.04), new THREE.Vector3(-0.04, -0.18, -0.18),
+    ]);
+    part(g, new THREE.TubeGeometry(hoseCurve, 10, 0.018, 5, false), tankMat, 0, 0, 0);
+    magMesh = new THREE.Group();
+    magMesh.position.set(-0.105, -0.025, 0.2);
+    part(magMesh, new THREE.CylinderGeometry(0.13, 0.15, 0.46, 8), tankMat, 0, 0, 0);
+    part(magMesh, C(0.035, 0.12, 8), brass, 0, 0.245, 0);
+    g.add(magMesh);
+    const supportHand = new THREE.Group();
+    part(supportHand, B(0.08, 0.08, 0.17), glove, 0, 0, 0);
+    part(supportHand, B(0.09, 0.08, 0.2), glove, 0, -0.025, 0.13, -0.2);
+    supportHand.position.set(-0.14, -0.17, -0.35);
+    supportHand.visible = false;
+    g.add(supportHand);
+    boltMesh = part(g, B(0.018, 0.018, 0.06), dark, 0.055, 0, 0.02);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    return {
+      group: g, muzzle: new THREE.Vector3(0, -0.02, -0.96),
+      magMesh, magRest: magMesh.position.clone(), magRotation: magMesh.rotation.clone(),
+      boltMesh, boltRest: boltMesh.position.clone(), supportHand, handRest: supportHand.position.clone(),
+    };
+  }
   const metalTexture = TX.metalTexture();
   const dark = mat(0x4b463b, 0.6, 0.32, { map: metalTexture });
   const gun = mat(0x70634f, 0.48, 0.38, { map: metalTexture });
   const accent = mat(0xb08047, 0.5, 0.28, { emissive: 0x120b03 });
   const glow = new THREE.MeshBasicMaterial({ color: 0xd2ad70 });
   const wood = new THREE.MeshStandardMaterial({ map: TX.planksTexture(), color: 0xb07a4a, roughness: 0.7 });
-  let muzzle = new THREE.Vector3(), magMesh, boltMesh;
-
   if (id === 'pistol') {
     part(g, B(0.05, 0.06, 0.24), gun, 0, -0.04, -0.02);
     part(g, B(0.046, 0.03, 0.22), dark, 0, -0.085, -0.03);
@@ -210,6 +304,19 @@ export class WeaponSystem {
     this.katanaIndex = WEAPONS.findIndex((w) => w.id === 'katana');
     this.meleeActive = null;
     this.meleeCooldown = 0;
+    this.scopeZoom = 4;
+    this.scopeActive = false;
+    this.breathLeft = 4.2;
+    this.breathHeld = false;
+    this.breathPhase = 0;
+    this.scopeSwayX = 0;
+    this.scopeSwayY = 0;
+    this.boltCycle = 0;
+    this.boltSoundT = 0;
+    this.flameHeat = 0;
+    this.flameOverheated = false;
+    this.flameActive = false;
+    this.flameSmokeTimers = new Map();
     this.select(3, true);
   }
 
@@ -218,6 +325,10 @@ export class WeaponSystem {
 
   select(i, instant = false) {
     if (i < 0 || i >= WEAPONS.length) return;
+    if (this.def?.flame) {
+      this.flameActive = false;
+      this.game.sfx.setFlame(false, 'local');
+    }
     if (this.meleeActive) this.cancelMelee();
     if (i === this.current && !instant) return;
     const oldModel = this.models[this.current];
@@ -242,6 +353,74 @@ export class WeaponSystem {
 
   cycle(dir) {
     this.select((this.current + dir + WEAPONS.length) % WEAPONS.length);
+  }
+
+  adjustScopeZoom(dir) {
+    if (this.def.id !== 'sniper' || !this.scopeActive || !dir) return;
+    this.scopeZoom = Math.max(2, Math.min(6, this.scopeZoom + Math.sign(dir) * 0.5));
+  }
+
+  lookSensitivityMultiplier() {
+    return this.scopeActive && this.def.id === 'sniper' ? 1 / this.scopeZoom : 1;
+  }
+
+  emitFlameJet(origin, direction, dt, source = 'local') {
+    const g = this.game;
+    g.effects.flameJet(origin, direction, 3);
+    const time = (this.flameSmokeTimers.get(source) || 0) + dt;
+    if (time >= 0.12) {
+      const tip = origin.clone().addScaledVector(direction, 4.8);
+      g.effects.puff(tip, 0.42, 0.72, 0x55483d, 0.7);
+      g.effects.flash(origin, 3.5, 0.08, 0xff762a, 4.5);
+      this.flameSmokeTimers.set(source, time % 0.12);
+    } else this.flameSmokeTimers.set(source, time);
+  }
+
+  applyFlameDamage(origin, direction, dt, ownerId = null) {
+    const g = this.game;
+    const oldOwner = g.network.damageOwnerId;
+    g.network.damageOwnerId = ownerId || (g.network.isHost ? g.network.localId : null);
+    for (const enemy of g.enemies.list) {
+      if (!enemy.alive) continue;
+      const target = new THREE.Vector3(enemy.pos.x, enemy.pos.y + (enemy.kind === 'drone' ? 0.5 : 1.05), enemy.pos.z);
+      const delta = target.clone().sub(origin);
+      const distance = delta.length();
+      if (distance > 8 || distance < 0.2) continue;
+      delta.divideScalar(distance);
+      if (direction.dot(delta) < 0.78 || g.world.segmentBlocked(origin, origin.clone().addScaledVector(delta, distance))) continue;
+      enemy.damage(22 * dt, enemy.pos, direction, false);
+      enemy.applyBurn?.(9, 2.2, ownerId);
+      if (Math.random() < dt * 9) g.effects.sparkBurst(target, 2, direction.clone().negate(), 0xff7b32);
+    }
+    g.network.damageOwnerId = oldOwner;
+  }
+
+  updateFlamethrower(dt) {
+    const g = this.game, d = this.def, s = this.cur;
+    const canFire = this.trigger && !this.flameOverheated && s.mag > 0 &&
+      this.reloading <= 0 && this.switching <= 0 && g.player.alive;
+    this.flameActive = canFire;
+    if (canFire) {
+      s.mag = Math.max(0, s.mag - 12 * dt);
+      this.flameHeat = Math.min(1, this.flameHeat + 0.24 * dt);
+      if (this.flameHeat >= 1) {
+        this.flameOverheated = true;
+        this.flameActive = false;
+        g.ui.showMessage('Lança-chamas superaquecido', 1.1, 'danger');
+      }
+    } else {
+      this.flameHeat = Math.max(0, this.flameHeat - 0.38 * dt);
+      if (this.flameOverheated && this.flameHeat < 0.28) this.flameOverheated = false;
+    }
+    g.sfx.setFlame(this.flameActive, 'local');
+    if (this.flameActive) {
+      g.camera.getWorldDirection(this._fwd);
+      this._o.copy(g.camera.position).addScaledVector(this._fwd, 0.35);
+      this.emitFlameJet(this._o, this._fwd, dt);
+      if (!g.network?.isClient) this.applyFlameDamage(this._o, this._fwd, dt, g.network?.isHost ? g.network.localId : null);
+    } else if (s.mag <= 0 && s.reserve > 0 && this.reloading <= 0 && this.switching <= 0) {
+      this.startReload();
+    }
   }
 
   quickMelee() {
@@ -305,6 +484,11 @@ export class WeaponSystem {
     const d = this.def, s = this.cur;
     if (this.reloading > 0 || this.switching > 0) return;
     if (s.mag >= d.mag || s.reserve <= 0) return;
+    if (d.flame) {
+      this.flameActive = false;
+      this.trigger = false;
+      this.game.sfx.setFlame(false, 'local');
+    }
     this.reloadElapsed = 0;
     this.reloadInserted = 0;
     this.reloadCommitted = false;
@@ -340,6 +524,10 @@ export class WeaponSystem {
   setTrigger(down) {
     this.trigger = down;
     if (!down) this.semiReady = true;
+    if (!down && this.def.flame) {
+      this.flameActive = false;
+      this.game.sfx.setFlame(false, 'local');
+    }
   }
 
   currentSpread() {
@@ -347,6 +535,10 @@ export class WeaponSystem {
     let s = d.spread + d.moveSpread * p.speed01 + this.bloomAcc;
     if (p.crouched) s *= 0.68;
     if (!p.onGround) s += 0.06;
+    if (d.id === 'sniper') {
+      if (this.scopeActive && this.adsT > 0.5) return 0.00025 + (this.breathHeld ? 0.00015 : 0.00075);
+      return Math.max(0.16, s);
+    }
     if (this.adsT > 0.5 && d.id !== 'shotgun') s *= 0.45;
     else if (this.adsT > 0.5) s *= 0.8;
     return s;
@@ -355,6 +547,11 @@ export class WeaponSystem {
   update(dt) {
     const g = this.game, d = this.def, s = this.cur;
     this.cooldown -= dt;
+    this.boltCycle = Math.max(0, this.boltCycle - dt);
+    if (this.boltSoundT > 0) {
+      this.boltSoundT -= dt;
+      if (this.boltSoundT <= 0 && this.def.id === 'sniper') this.game.sfx.reloadStep('sniper', 'bolt');
+    }
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
     if (this.meleeActive) {
       this.meleeActive.elapsed += dt;
@@ -394,16 +591,32 @@ export class WeaponSystem {
       }
     }
     // mira
-    const wantAds = !d.melee && g.input.mouse[2] && this.reloading <= 0 && this.switching <= 0 && !g.player.running;
+    const wantAds = !d.melee && g.input.mouse[2] && this.reloading <= 0 && this.switching <= 0 &&
+      (d.id === 'sniper' || !g.player.running);
     this.ads = wantAds;
+    this.scopeActive = d.id === 'sniper' && wantAds;
     this.adsT += ((wantAds ? 1 : 0) - this.adsT) * Math.min(1, dt * 14);
-    const fov = BASE_FOV + (d.adsFov - BASE_FOV) * this.adsT;
+    if (this.scopeActive && (g.input.key('ShiftLeft') || g.input.key('ShiftRight')) && this.breathLeft > 0) {
+      this.breathHeld = true;
+      this.breathLeft = Math.max(0, this.breathLeft - dt);
+    } else {
+      this.breathHeld = false;
+      this.breathLeft = Math.min(4.2, this.breathLeft + dt * (this.scopeActive ? 0.85 : 1.5));
+    }
+    this.breathPhase += dt * (this.breathHeld ? 0.75 : 1.45);
+    const swayAmp = this.scopeActive ? (this.breathHeld ? 0.0006 : 0.004) : 0;
+    this.scopeSwayX = Math.sin(this.breathPhase) * swayAmp;
+    this.scopeSwayY = Math.sin(this.breathPhase * 0.57 + 1.2) * swayAmp * 0.72;
+    const fov = d.id === 'sniper'
+      ? BASE_FOV + ((BASE_FOV / this.scopeZoom) - BASE_FOV) * this.adsT
+      : BASE_FOV + (d.adsFov - BASE_FOV) * this.adsT;
     if (Math.abs(g.camera.fov - fov) > 0.01) { g.camera.fov = fov; g.camera.updateProjectionMatrix(); }
 
     this.bloomAcc = Math.max(0, this.bloomAcc - dt * 0.08);
 
     // disparo
-    if (this.trigger && !this.meleeActive && this.cooldown <= 0 && this.switching <= 0 && this.reloading <= 0 && g.player.alive) {
+    if (d.flame) this.updateFlamethrower(dt);
+    else if (this.trigger && !this.meleeActive && this.cooldown <= 0 && this.switching <= 0 && this.reloading <= 0 && g.player.alive) {
       if (d.auto || this.semiReady) {
         if (d.melee) this.fire();
         else if (s.mag > 0) this.fire();
@@ -416,7 +629,7 @@ export class WeaponSystem {
         }
       }
     }
-    if (s.mag === 0 && s.reserve > 0 && this.reloading <= 0 && this.switching <= 0 && this.cooldown <= -0.15) this.startReload();
+    if (!d.flame && s.mag === 0 && s.reserve > 0 && this.reloading <= 0 && this.switching <= 0 && this.cooldown <= -0.15) this.startReload();
 
     this.animate(dt);
   }
@@ -431,12 +644,16 @@ export class WeaponSystem {
     }
     s.mag--;
     this.cooldown = 60 / d.rpm;
+    if (d.id === 'sniper') { this.boltCycle = 0.48; this.boltSoundT = 0.17; }
     this.semiReady = false;
     this.shotsFired++;
     const spread = this.currentSpread();
     cam.getWorldDirection(this._fwd);
     this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     this._up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    if (d.id === 'sniper' && this.scopeActive) {
+      this._fwd.addScaledVector(this._right, this.scopeSwayX).addScaledVector(this._up, this.scopeSwayY).normalize();
+    }
     this._o.copy(cam.position);
     // posição aproximada do cano no mundo (para o rastro)
     const hip = 1 - this.adsT;
@@ -452,25 +669,30 @@ export class WeaponSystem {
         .addScaledVector(this._up, Math.sin(a) * r)
         .normalize();
       if (g.network?.isClient) networkDirections.push(this._dir.clone());
-      const hit = g.raycastShot(this._o, this._dir, d.range);
-      const end = hit ? hit.point : this._o.clone().addScaledVector(this._dir, d.range);
-      networkPaths.push({ from: this._muz.clone(), to: end.clone() });
-      if (p < 3 || Math.random() < 0.4) g.effects.tracer(this._muz, end, d.id === 'shotgun' ? 0xffcf80 : 0xffe0a0);
-      if (!hit) continue;
-      if (hit.type === 'enemy') {
-        if (!g.network?.isClient) {
-          const fall = 1 - d.falloff * Math.min(1, hit.dist / d.range);
-          const dmg = d.damage * fall * (hit.head ? 2.2 : 1);
-          hit.enemy.damage(dmg, hit.point, this._dir, hit.head);
-          g.effects.sparkBurst(hit.point, 6, this._dir.clone().negate());
-          anyHit = true;
-          if (hit.head) head = true;
-        }
-      } else {
+      const hits = d.id === 'sniper' ? g.raycastShotMulti(this._o, this._dir, d.range, 2) : [g.raycastShot(this._o, this._dir, d.range)].filter(Boolean);
+      const first = hits[0];
+      const end = first ? first.point : this._o.clone().addScaledVector(this._dir, d.range);
+      if (!hits.length) networkPaths.push({ from: this._muz.clone(), to: end.clone() });
+      for (let hitIndex = 0; hitIndex < hits.length; hitIndex++) {
+        const hit = hits[hitIndex];
+        networkPaths.push({ from: this._muz.clone(), to: hit.point.clone() });
+        if (p < 3 || Math.random() < 0.4) g.effects.tracer(this._muz, hit.point, d.id === 'shotgun' ? 0xffcf80 : 0xffe0a0);
+        if (hit.type === 'enemy') {
+          if (!g.network?.isClient) {
+            const fall = 1 - d.falloff * Math.min(1, hit.dist / d.range);
+            const penetration = d.id === 'sniper' && hitIndex > 0 ? 0.62 : 1;
+            const dmg = d.damage * fall * penetration * (hit.head ? 2.2 : 1);
+            hit.enemy.damage(dmg, hit.point, this._dir, hit.head);
+            g.effects.sparkBurst(hit.point, 7, this._dir.clone().negate());
+            anyHit = true;
+            if (hit.head) head = true;
+          }
+        } else {
         g.effects.hole(hit.point, hit.normal);
         g.effects.dustBurst(hit.point, hit.normal, 5);
         if (Math.random() < 0.35) g.effects.sparkBurst(hit.point, 3, hit.normal);
         if (p === 0) g.sfx.dirtImpact(hit.point);
+        }
       }
     }
     if (g.network?.isClient) g.network.sendShot(d.id, networkDirections);
@@ -486,9 +708,9 @@ export class WeaponSystem {
     // clarão
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * Math.PI;
-    this.flash.scale.setScalar(d.id === 'shotgun' ? 1.6 : d.id === 'pistol' ? 0.8 : 1.1);
+    this.flash.scale.setScalar(d.id === 'shotgun' ? 1.6 : d.id === 'pistol' ? 0.8 : d.id === 'sniper' ? 2.0 : 1.1);
     this.flashT = 0.045;
-    g.effects.flash(this._muz, d.id === 'shotgun' ? 40 : 22, 0.06);
+    g.effects.flash(this._muz, d.id === 'sniper' ? 46 : d.id === 'shotgun' ? 40 : 22, 0.06);
     g.sfx.shot(d.id);
     g.sfx.casing();
     g.enemies.alertAll();
@@ -515,8 +737,15 @@ export class WeaponSystem {
     m.magMesh.rotation.copy(m.magRotation);
     m.magMesh.visible = true;
     m.boltMesh.position.copy(m.boltRest);
-    m.supportHand.visible = this.reloading > 0;
+    m.supportHand.visible = this.reloading > 0 || (this.def.id === 'sniper' && this.boltCycle > 0);
     m.supportHand.position.copy(m.handRest);
+    if (this.def.id === 'sniper' && this.boltCycle > 0 && this.reloading <= 0) {
+      const cycle = 1 - this.boltCycle / 0.48;
+      const stroke = Math.sin(Math.min(1, cycle / 0.72) * Math.PI);
+      m.boltMesh.position.z += 0.12 * stroke;
+      m.supportHand.position.set(-0.11, -0.15 + 0.04 * stroke, -0.16 + 0.08 * stroke);
+      m.supportHand.rotation.x = -0.2 * stroke;
+    } else m.supportHand.rotation.set(0, 0, 0);
     if (this.reloading > 0) {
       const t = this.reloadElapsed / this.reloadTotal;
       const k = Math.sin(Math.min(1, t) * Math.PI);

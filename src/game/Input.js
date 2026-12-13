@@ -8,7 +8,7 @@ const WHEEL_GESTURE_IDLE_MS = 300;
 const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'Space', 'Tab', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyC',
-  'KeyR', 'KeyV', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5',
+  'KeyR', 'KeyV', 'KeyP', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7',
 ]);
 
 export class Input {
@@ -41,6 +41,7 @@ export class Input {
     document.addEventListener('contextmenu', (e) => { if (game.state === 'playing') e.preventDefault(); });
     document.addEventListener('wheel', (e) => {
       if (game.state !== 'playing') { this.resetWheelGesture(); return; }
+      e.preventDefault();
       const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
       const delta = e.deltaY * scale;
       if (!Number.isFinite(delta) || delta === 0) return;
@@ -63,11 +64,12 @@ export class Input {
       const threshold = wheelThresholdForSensitivity(game.settings.wheelSensitivity);
       if (Math.abs(this.wheelDelta) < threshold) return;
       const dir = Math.sign(this.wheelDelta);
-      game.weapons.cycle(dir);
+      if (game.weapons.def.id === 'sniper' && this.mouse[2]) game.weapons.adjustScopeZoom(dir);
+      else game.weapons.cycle(dir);
       this.wheelDelta = 0;
       this.wheelGestureFired = true;
       this.wheelCooldown = now + 400;
-    }, { passive: true });
+    }, { passive: false });
     document.addEventListener('pointerlockchange', () => this.onLockChange());
     document.addEventListener('pointerlockerror', () => game.onLockError());
     canvas.addEventListener('click', () => {
@@ -94,7 +96,7 @@ export class Input {
         if (e.code === 'KeyR') g.weapons.startReload();
         else if (e.code.startsWith('Digit')) {
           const n = parseInt(e.code.slice(5), 10);
-          if (n >= 1 && n <= 5) g.weapons.select(n - 1);
+          if (n >= 1 && n <= 7) g.weapons.select(n - 1);
         } else if (e.code === 'KeyV') g.weapons.quickMelee();
         else if (e.code === 'KeyP') g.pause();
       }

@@ -88,6 +88,8 @@ export class Effects {
     this.sparks = new Particles(scene, 900, 0.12, THREE.AdditiveBlending, 1, 9);
     this.dust = new Particles(scene, 500, 0.22, THREE.NormalBlending, 0.85, 6);
     this.energy = new Particles(scene, 400, 0.18, THREE.AdditiveBlending, 1, 0);
+    this.flames = new Particles(scene, 300, 0.24, THREE.AdditiveBlending, 0.92, -1.2);
+    this.flameCore = new Particles(scene, 100, 0.15, THREE.AdditiveBlending, 1, -0.4);
 
     // fumaça
     this.smokeTex = TX.smokeTexture();
@@ -161,6 +163,11 @@ export class Effects {
     this.energy.emit(p, n, 3, this._c.setHex(color), 0.35);
   }
 
+  flameJet(origin, direction, n = 3) {
+    this.flames.emit(origin, n, 8.5, this._c.setHex(0xff6825), 0.42, direction, 0.3, 0.35);
+    this.flameCore.emit(origin, 1, 6.5, this._c.setHex(0xffd36a), 0.2, direction, 0.15, 0.2);
+  }
+
   puff(p, size = 1.2, life = 1.5, color = 0x555555, vy = 0.8) {
     const sm = this.smoke[this.smokeIdx++ % this.smoke.length];
     sm.s.position.copy(p);
@@ -215,6 +222,8 @@ export class Effects {
     this.sparks.update(dt);
     this.dust.update(dt);
     this.energy.update(dt);
+    this.flames.update(dt);
+    this.flameCore.update(dt);
     for (const sm of this.smoke) {
       if (!sm.s.visible) continue;
       sm.life -= dt;
@@ -246,7 +255,7 @@ export class Effects {
   }
 
   clear() {
-    this.sparks.clear(); this.dust.clear(); this.energy.clear();
+    this.sparks.clear(); this.dust.clear(); this.energy.clear(); this.flames.clear(); this.flameCore.clear();
     for (const sm of this.smoke) sm.s.visible = false;
     for (const t of this.tracers) t.m.visible = false;
     for (const h of this.holes) h.visible = false;

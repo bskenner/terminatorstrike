@@ -536,6 +536,26 @@ export class Game {
     return hit;
   }
 
+  raycastShotMulti(origin, dir, maxDist, maxEnemies = 2) {
+    const wall = this.world.raycast(origin, dir, maxDist);
+    const limit = wall ? wall.dist : maxDist;
+    const hits = [];
+    for (const enemy of this.enemies.list) {
+      if (!enemy.alive) continue;
+      const hit = enemy.hitTest(origin, dir, limit);
+      if (hit && hit.dist <= limit) {
+        hits.push({
+          type: 'enemy', dist: hit.dist, enemy, head: hit.head,
+          point: origin.clone().addScaledVector(dir, hit.dist),
+        });
+      }
+    }
+    hits.sort((a, b) => a.dist - b.dist);
+    if (hits.length) return hits.slice(0, maxEnemies);
+    if (wall) return [{ type: 'world', dist: wall.dist, normal: wall.normal, point: origin.clone().addScaledVector(dir, wall.dist) }];
+    return [];
+  }
+
   // ---------- laço principal ----------
   loop() {
     const now = performance.now();

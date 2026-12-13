@@ -73,6 +73,56 @@ html, body {
 #crosshair .dot { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--cyan); }
 #crosshair.ads .ch { opacity: .3; }
 #crosshair.ads .dot { width: 4px; height: 4px; left: -2px; top: -2px; background: var(--red); border-radius: 50%; }
+#fuel-wrap { display: none; width: 100%; margin: 2px 0 7px; }
+#fuel-wrap.on { display: block; }
+.fuel-label { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); font: 10px var(--mono); letter-spacing: 1px; }
+.fuel-track, .heat-track { height: 5px; margin-top: 3px; background: rgba(255,255,255,.1); }
+#fuel-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff5628, #ffc05a); transition: width .12s; }
+.heat-track { height: 3px; }
+#heat-bar { height: 100%; width: 0; background: #ff4735; transition: width .12s; }
+#fuel-status.hot, #heat-label.hot { color: var(--red); }
+
+#sniper-scope {
+  --scope-diameter: min(64vmin, 82vw, 82vh);
+  --scope-radius: calc(var(--scope-diameter) / 2);
+  position: fixed; inset: 0; z-index: 4; pointer-events: none;
+  opacity: 0; transition: opacity .12s ease-out;
+}
+#sniper-scope.active { opacity: 1; }
+.scope-shade {
+  position: absolute; inset: 0; background: rgba(0, 0, 0, .97);
+  -webkit-mask: radial-gradient(circle at center, transparent 0 calc(var(--scope-radius) - 4px), #000 calc(var(--scope-radius) - 2px));
+  mask: radial-gradient(circle at center, transparent 0 calc(var(--scope-radius) - 4px), #000 calc(var(--scope-radius) - 2px));
+}
+.scope-circle {
+  position: absolute; width: var(--scope-diameter); aspect-ratio: 1; left: 50%; top: 50%;
+  transform: translate(-50%, -50%); border: 1px solid rgba(0,0,0,.98); border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(0,0,0,.95), 0 0 0 100vmax rgba(0,0,0,.01);
+}
+.scope-circle::before, .scope-circle::after {
+  content: ""; position: absolute; left: 50%; top: 50%; background: rgba(7, 12, 10, .86);
+  transform: translate(-50%, -50%);
+}
+.scope-circle::before { width: 1px; height: 100%; }
+.scope-circle::after { width: 100%; height: 1px; }
+.scope-reticle { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%); }
+.scope-reticle i { position: absolute; display: block; background: rgba(240, 229, 204, .9); }
+.scope-v { width: 1px; height: 100%; left: 50%; top: 0; }
+.scope-h { height: 1px; width: 100%; left: 0; top: 50%; }
+.scope-center { width: 5px; height: 5px; border: 1px solid #f1e6c9; background: transparent !important; border-radius: 50%; left: calc(50% - 2.5px); top: calc(50% - 2.5px); }
+.scope-tick { background: #efdfbd !important; opacity: .95; }
+.tick-top, .tick-bottom { width: 7px; height: 1px; left: calc(50% - 3px); }
+.tick-top { top: 18%; } .tick-bottom { bottom: 18%; }
+.tick-left, .tick-right { height: 7px; width: 1px; top: calc(50% - 3px); }
+.tick-left { left: 18%; } .tick-right { right: 18%; }
+.scope-info, .scope-breath {
+  position: absolute; z-index: 1; color: #e9dfc8; font: 10px var(--mono); letter-spacing: 1px;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+.scope-info { top: 12%; right: 12%; display: grid; text-align: right; gap: 3px; }
+.scope-info span:first-child { color: var(--amber); font-size: 14px; font-weight: 700; }
+.scope-breath { bottom: 9%; width: 100%; text-align: center; }
+.scope-breath.steady { color: var(--green); }
 #hitmarker {
   position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; opacity: 0;
   background:
@@ -215,4 +265,5 @@ kbd {
   #ammo-mag { font-size: 28px; }
   #ammo-res { font-size: 16px; }
   #weapon-name { font-size: 11px; }
+  #sniper-scope { --scope-diameter: min(76vmin, 88vw, 72vh); }
 }

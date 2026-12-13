@@ -47,7 +47,9 @@ export class Player {
   }
 
   look(dx, dy) {
-    const s = this.game.settings.sensitivity * 0.0022 * (this.game.weapons.ads ? 0.55 : 1);
+    const scoped = this.game.weapons.def.id === 'sniper' && this.game.weapons.scopeActive;
+    const adsScale = this.game.weapons.ads && !scoped ? 0.55 : 1;
+    const s = this.game.settings.sensitivity * 0.0022 * adsScale * this.game.weapons.lookSensitivityMultiplier();
     this.yaw -= dx * s;
     this.pitch -= dy * s;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch));

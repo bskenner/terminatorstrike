@@ -58,6 +58,10 @@ class Enemy {
     this.dead = false;
     this.deadT = 0;
     this.flashT = 0;
+    this.burnT = 0;
+    this.burnDps = 0;
+    this.burnOwnerId = null;
+    this.burnFxT = 0;
     this.losT = Math.random() * 0.3;
     this.los = false;
     this.fireT = 1 + Math.random() * 1.5;
@@ -81,6 +85,36 @@ class Enemy {
     if (this.hp <= 0) this.die(head);
   }
 
+  applyBurn(dps = 9, duration = 2.2, ownerId = null) {
+    if (!this.alive) return;
+    this.burnDps = Math.max(this.burnDps, dps);
+    this.burnT = Math.max(this.burnT, duration);
+    if (ownerId) this.burnOwnerId = ownerId;
+    for (const material of this.flashMats || []) {
+      material.emissive.setHex(0xa63212);
+      material.emissiveIntensity = 0.55;
+    }
+  }
+
+  tickBurn(dt) {
+    if (!this.alive || this.burnT <= 0) return;
+    this.burnT = Math.max(0, this.burnT - dt);
+    const network = this.game.network;
+    const previousOwner = network.damageOwnerId;
+    network.damageOwnerId = this.burnOwnerId;
+    this.damage(this.burnDps * dt, this.pos, null, false);
+    network.damageOwnerId = previousOwner;
+    this.burnFxT -= dt;
+    if (this.burnFxT <= 0 && this.alive) {
+      this.burnFxT = 0.22;
+      this.game.effects.sparkBurst(_v.set(this.pos.x, this.pos.y + 0.8, this.pos.z), 3, null, 0xff642d);
+    }
+    if (this.burnT <= 0 && this.alive) {
+      this.burnDps = 0;
+      this.burnOwnerId = null;
+    }
+  }
+
   remove() {
     this.game.scene.remove(this.mesh);
     this.mesh.traverse((o) => {
@@ -100,6 +134,12 @@ class Enemy {
     if (this.flashT > 0) {
       this.flashT -= dt;
       if (this.flashT <= 0) this.flashMaterials(false);
+    }
+    if (this.burnT > 0 && this.alive) {
+      for (const material of this.flashMats || []) {
+        material.emissive.setHex(0xa63212);
+        material.emissiveIntensity = 0.55;
+      }
     }
   }
 
@@ -1094,6 +1134,7 @@ export class EnemyManager {
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
+      e.tickBurn(dt);
       if (!e.update(dt)) { e.remove(); this.list.splice(i, 1); }
     }
     // separação entre robôs

@@ -4,6 +4,8 @@ export class Sfx {
     this.ctx = null;
     this.volume = 0.7;
     this.listener = { x: 0, z: 0, yaw: 0 };
+    this.flameSources = new Set();
+    this.flameStopTimer = null;
   }
 
   init() {
@@ -179,6 +181,11 @@ export class Sfx {
         body: [132, 38, 0.19, 'sawtooth', 0.42],
         click: [920, 280, 0.075, 'triangle', 0.22],
       },
+      sniper: {
+        crack: [0.24, 'highpass', 4700, 420, 1.12],
+        body: [106, 26, 0.42, 'sawtooth', 0.78],
+        click: [720, 115, 0.18, 'triangle', 0.34],
+      },
     };
     const spec = specs[id] || specs.rifle;
     const [crackDur, crackType, crackFreq, crackEnd, crackGain] = spec.crack;
@@ -196,6 +203,75 @@ export class Sfx {
       freq: clickFreq * pitch, freqEnd: clickEnd * pitch, dur: clickDur,
       type: clickType, gain: clickGain * volume, attack: 0.001, delay: crackDur * 0.18, dest,
     });
+    if (id === 'sniper') {
+      this.noiseHit({ dur: 0.19, type: 'bandpass', freq: 1250 * pitch, freqEnd: 280, gain: 0.24 * volume, attack: 0.01, dest });
+      this.tone({ freq: 190, freqEnd: 72, dur: 0.3, type: 'triangle', gain: 0.22 * volume, delay: 0.2, dest });
+    }
+  }
+
+  setFlame(active, source = 'local') {
+    if (!this.ctx) return;
+    const wasActive = this.flameSources.has(source);
+    if (wasActive === active) return;
+    if (active) this.flameSources.add(source);
+    else this.flameSources.delete(source);
+    const c = this.ctx, now = c.currentTime;
+    if (this.flameSources.size) {
+      clearTimeout(this.flameStopTimer);
+      this.flameStopTimer = null;
+      if (!this.flameNodes) {
+        const noise = c.createBufferSource();
+        noise.buffer = this.noise;
+        noise.loop = true;
+        const filter = c.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 720;
+        filter.Q.value = 0.5;
+        const hiss = c.createGain();
+        hiss.gain.value = 0.12;
+        noise.connect(filter);
+        filter.connect(hiss);
+        const oscillator = c.createOscillator();
+        oscillator.type = 'sawtooth';
+        oscillator.frequency.value = 68;
+        const rumble = c.createBiquadFilter();
+        rumble.type = 'lowpass';
+        rumble.frequency.value = 240;
+        const body = c.createGain();
+        body.gain.value = 0.075;
+        oscillator.connect(rumble);
+        rumble.connect(body);
+        const envelope = c.createGain();
+        envelope.gain.value = 0.0001;
+        hiss.connect(envelope);
+        body.connect(envelope);
+        envelope.connect(this.weaponBus || this.master);
+        this.flameNodes = { noise, oscillator, gains: [envelope] };
+        noise.start();
+        oscillator.start();
+      }
+    }
+    if (this.flameNodes) {
+      const target = this.flameSources.size ? 1 : 0.0001;
+      // O ganho de cada camada é baixo; esta automação evita cortes audíveis.
+      if (!this.flameSources.size && !this.flameStopTimer) {
+        this.flameStopTimer = setTimeout(() => {
+          const nodes = this.flameNodes;
+          if (!nodes || this.flameSources.size) return;
+          try { nodes.noise.stop(); nodes.oscillator.stop(); } catch { /* nó já encerrado */ }
+          this.flameNodes = null;
+          this.flameStopTimer = null;
+        }, 240);
+      }
+      // Envelopes nos próprios buses dos dois osciladores.
+      const duration = 0.07;
+      if (this.flameNodes.gains) {
+        for (const gain of this.flameNodes.gains) {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setTargetAtTime(target, now, duration);
+        }
+      }
+    }
   }
 
   casing() {
